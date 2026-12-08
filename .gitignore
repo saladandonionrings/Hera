@@ -5,3 +5,4 @@ __pycache__
 instagram_session.json
 facebook_cookies.json
 facebook_state.json
+.mcp.json
