@@ -1,4 +1,5 @@
 import os
+import re
 import requests
 from core.display import console
 from core.scrape import extract_profile_meta, print_profile_meta
@@ -59,6 +60,56 @@ class BlackbirdScanner:
             stats.append(f"{user['pin_count']} pins")
         if user.get("board_count") is not None:
             stats.append(f"{user['board_count']} boards")
+        if stats:
+            meta["stats"] = " / ".join(stats)
+
+        return True, meta
+
+    def check_twitter_twexapi(self):
+        """X/Twitter existence via twexapi.io's free twitter-viewer endpoint
+        - no API key required, and returns richer profile data (bio,
+        location, join date, follower/following/post counts) than
+        keyapi.ai's screenname endpoint, so it's tried first; keyapi.ai and
+        the nitter mirrors remain as fallbacks if twexapi.io itself is
+        unreachable or rate-limited."""
+        try:
+            res = requests.get(
+                "https://twexapi.io/api/tools/twitter-viewer",
+                params={"username": self.username},
+                headers={
+                    "accept": "*/*",
+                    "referer": "https://twexapi.io/twitter-viewer",
+                    "user-agent": self.headers["User-Agent"],
+                },
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            profile = (res.json().get("profile") or {})
+            if not profile.get("username"):
+                return False, {}
+        except Exception:
+            return False, {}
+
+        meta = {}
+        if profile.get("avatarUrl"):
+            meta["avatar"] = profile["avatarUrl"]
+        if profile.get("name"):
+            meta["name"] = profile["name"]
+        if profile.get("description"):
+            meta["bio"] = profile["description"]
+        if profile.get("location"):
+            meta["location"] = profile["location"]
+        if profile.get("createdAt"):
+            meta["joined"] = profile["createdAt"]
+
+        stats = []
+        if profile.get("followers") is not None:
+            stats.append(f"{profile['followers']} followers")
+        if profile.get("following") is not None:
+            stats.append(f"{profile['following']} following")
+        if profile.get("posts") is not None:
+            stats.append(f"{profile['posts']} posts")
         if stats:
             meta["stats"] = " / ".join(stats)
 
@@ -273,6 +324,7 @@ class BlackbirdScanner:
 
             # --- profiles,links ---
             ("Linktree", f"https://linktr.ee/{self.username}", "status", 200),
+            ("NGL", f"https://ngl.link/{self.username}", "ngl_check", None),
             ("BuyMeACoffee", f"https://www.buymeacoffee.com/{self.username}", "text_not_present", "couldn't find that page"),
             ("Patreon", f"https://www.patreon.com/{self.username}", "status", 200),
             ("Gravatar", f"http://en.gravatar.com/{self.username}.json", "text_present", '"profileUrl"'),
@@ -311,10 +363,13 @@ class BlackbirdScanner:
             try:
                 if check_type == "pinterest_check":
                     is_found, meta = self.check_pinterest_keyapi() if KEYAPI_KEY else (False, {})
-                    if not is_found and not KEYAPI_KEY:
-                        # No API key configured - fall back to the old
-                        # redirect heuristic (missing accounts redirect, via
-                        # allow_redirects, to pinterest.com/?show_error=true).
+                    if not is_found:
+                        # No API key configured, or the keyapi.ai call
+                        # itself failed (quota exhausted, outage, etc.) -
+                        # either way, fall back to the old redirect
+                        # heuristic (missing accounts redirect, via
+                        # allow_redirects, to pinterest.com/?show_error=true)
+                        # rather than reporting nothing at all.
                         res = session.get(url, headers=self.headers, timeout=10, allow_redirects=True)
                         if res.status_code == 200 and "show_error=true" not in res.url:
                             is_found = True
@@ -328,10 +383,13 @@ class BlackbirdScanner:
                     continue
 
                 if check_type == "x_check":
-                    is_found, meta = self.check_twitter_keyapi() if KEYAPI_KEY else (False, {})
-                    if not is_found and not KEYAPI_KEY:
-                        # No API key configured - fall back to scraping
-                        # third-party nitter mirrors for the profile page.
+                    is_found, meta = self.check_twitter_twexapi()
+                    if not is_found and KEYAPI_KEY:
+                        is_found, meta = self.check_twitter_keyapi()
+                    if not is_found:
+                        # Both twexapi.io and keyapi.ai (if configured)
+                        # failed - fall back to scraping nitter mirrors
+                        # directly, regardless of why the API tiers failed.
                         instances = [f"https://nitter.net/{self.username}", f"https://nitter.cz/{self.username}", f"https://nitter.it/{self.username}"]
                         for instance_url in instances:
                             try:
@@ -426,6 +484,8 @@ class BlackbirdScanner:
                     if res.status_code == 200 and "/errors/" not in res.url and "Learn a language for free" not in res.text: is_found = True
                 elif check_type == "dailymotion_check":
                     if res.status_code == 200 and "not_found" not in res.text and "Not found" not in res.text: is_found = True
+                elif check_type == "ngl_check":
+                    if res.status_code == 200 and "Could not find user" not in res.text: is_found = True
 
                 if is_found:
                     final_url = url
@@ -444,6 +504,21 @@ class BlackbirdScanner:
                             }
                         except Exception:
                             meta = {}
+                    elif site == "NGL":
+                        # NGL's og:title/og:description are the same generic
+                        # "Anonymous messages!" blurb on every profile, so the
+                        # linked Instagram handle and message count are pulled
+                        # out of the page's inline JS instead.
+                        meta = {}
+                        ig_username_match = re.search(r'var ig_username = "([^"]*)"', res.text)
+                        ig_pfp_match = re.search(r'var ig_pfp_url = "([^"]*)"', res.text)
+                        click_match = re.search(r'clickCount">(\d+)<', res.text)
+                        if ig_pfp_match and ig_pfp_match.group(1):
+                            meta["avatar"] = ig_pfp_match.group(1)
+                        if ig_username_match and ig_username_match.group(1):
+                            meta["name"] = f"Instagram: @{ig_username_match.group(1)}"
+                        if click_match:
+                            meta["stats"] = f"{click_match.group(1)} messages sent"
                     else:
                         meta = extract_profile_meta(res.text)
 

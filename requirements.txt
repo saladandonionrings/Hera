@@ -25,3 +25,5 @@ telethon
 # API externes
 TikTokApi
 playwright
+instagrapi
+facebook-gql-scraper
