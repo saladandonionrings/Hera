@@ -548,7 +548,11 @@ class BlackbirdScanner:
                     is_found = False
                     try:
                         tumblr_res = session.get(url, headers=self.headers, timeout=10, allow_redirects=False)
-                        is_found = tumblr_res.status_code != 404
+                        # A missing blog can come back as a real 404, or as
+                        # a soft-404 (non-404 status) whose body still says
+                        # "There's nothing here" - checking status alone
+                        # treated the second case as a false positive.
+                        is_found = tumblr_res.status_code != 404 and "There's nothing here" not in tumblr_res.text
                     except Exception:
                         pass
                     if is_found:
