@@ -6,7 +6,7 @@ from core.display import console
 class ProtonScanner:
     def __init__(self):
         self.headers = {
-            "x-pm-appversion": "web-account@5.0.153.3",
+            "x-pm-appversion": "web-account@5.10.0",
             "x-pm-locale": "en_US",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         }
