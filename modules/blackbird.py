@@ -1,3 +1,4 @@
+import html
 import os
 import re
 import requests
@@ -265,6 +266,51 @@ class BlackbirdScanner:
 
         return True, meta
 
+    def check_letterboxd(self):
+        """Letterboxd existence + profile info, parsed from the profile
+        page's own markup instead of the generic extract_profile_meta -
+        Letterboxd's og:title/og:description are auto-generated summaries
+        ("X's profile" / "X uses Letterboxd to share film reviews and
+        lists. N films watched..."), not the member's own display name and
+        bio, which live in dedicated profile-header/bio elements instead.
+        The data-person attribute on the profile-header section (present
+        only on a real profile page) is used as the found/not-found
+        signal, since the exact not-found response isn't confirmed."""
+        try:
+            res = requests.get(
+                f"https://letterboxd.com/{self.username}/",
+                headers=self.headers,
+                timeout=10,
+            )
+            if res.status_code != 200 or f'data-person="{self.username}"' not in res.text:
+                return False, {}
+        except Exception:
+            return False, {}
+
+        meta = {}
+
+        avatar_match = re.search(r'<meta property="og:image" content="([^"]+)"', res.text)
+        if avatar_match:
+            meta["avatar"] = avatar_match.group(1)
+
+        name_match = re.search(r'<span class="displayname tooltip"[^>]*><span class="label">([^<]+)</span>', res.text)
+        if name_match:
+            meta["name"] = html.unescape(name_match.group(1)).strip()
+
+        bio_match = re.search(r'js-bio-content"[^>]*>\s*<p>(.*?)</p>', res.text)
+        if bio_match:
+            bio = html.unescape(bio_match.group(1)).strip()
+            if bio:
+                meta["bio"] = bio
+
+        stats = []
+        for value_match in re.finditer(r'<span class="value">([\d,]+)</span><span class="definition title-all-caps[^"]*">([^<]+)</span>', res.text):
+            stats.append(f"{value_match.group(1)} {value_match.group(2).strip()}")
+        if stats:
+            meta["stats"] = " / ".join(stats)
+
+        return True, meta
+
     def check_nexon(self):
         """Vérification via l'API interne de Nexon (Email ou Username)"""
         url = "https://www.nexon.com/api/regional-auth/v1.0/no-auth/login/validate"
@@ -349,7 +395,10 @@ class BlackbirdScanner:
             ("Spotify", f"https://open.spotify.com/user/{self.username}", "text_not_present", "Spotify - Web Player: Music for everyone"),
             # SoundCloud is not checked here either - SoundCloudScanner (deep
             # analysis module) is the sole source for it.
-            ("Letterboxd", f"https://letterboxd.com/{self.username}/", "status", 200),
+            # Now via check_letterboxd (parses the profile page's own
+            # markup) instead of a bare status check, which told us
+            # nothing about the profile besides whether it existed.
+            ("Letterboxd", f"https://letterboxd.com/{self.username}/", "letterboxd_check", None),
             ("Vimeo", f"https://vimeo.com/{self.username}", "status", 200),
 
             # --- art/pics ---
@@ -477,6 +526,16 @@ class BlackbirdScanner:
 
                 if check_type == "bandlab_check":
                     is_found, meta = self.check_bandlab()
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "letterboxd_check":
+                    is_found, meta = self.check_letterboxd()
                     if is_found:
                         console.success(site, url)
                         found_any = True
