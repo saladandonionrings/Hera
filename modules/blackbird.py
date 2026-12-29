@@ -455,6 +455,12 @@ class BlackbirdScanner:
             # Now via check_bandlab (BandLab's own bandlab.com/api/v1.3
             # API) instead of the generic default-og:image heuristic.
             ("BandLab", f"https://www.bandlab.com/{self.username}", "bandlab_check", None),
+
+            # --- genealogy ---
+            # A missing profile 301-redirects away; a real one renders its
+            # own id link (href="/profil/<user>" class="id") in the page's
+            # <h1>, which a redirect target won't happen to contain.
+            ("Geneanet", f"https://www.geneanet.org/profil/{self.username}", "text_present", f'href="/profil/{self.username}" class="id"'),
         ]
 
         found_any = False
@@ -654,6 +660,30 @@ class BlackbirdScanner:
                             meta["name"] = f"Instagram: @{ig_username_match.group(1)}"
                         if click_match:
                             meta["stats"] = f"{click_match.group(1)} messages sent"
+                    elif site == "Geneanet":
+                        # Geneanet has no og:/twitter: meta tags at all, so
+                        # the generic extractor would come back empty -
+                        # pull the display name, last-login date, most
+                        # mentioned place and most frequent surnames out of
+                        # the page's own markup instead. Most of the profile
+                        # (contact info, family tree) is only visible to
+                        # logged-in members, so this is necessarily partial.
+                        meta = {}
+                        name_match = re.search(r"<h1>([^&<]+?)&nbsp;\(", res.text)
+                        if name_match:
+                            meta["name"] = html.unescape(name_match.group(1)).strip()
+                        last_conn_match = re.search(r"Derni\u00e8re connexion sur Geneanet\s*:\s*([^<]+)", res.text)
+                        if last_conn_match:
+                            meta["stats"] = f"Last login: {html.unescape(last_conn_match.group(1)).strip()}"
+                        # Place links point at gw.geneanet.org; surname links
+                        # share the same tc#/ts# classes but carry no href -
+                        # that's what tells the two lists apart.
+                        place_matches = re.findall(r'<a[^>]*class="[^"]*"[^>]*href="https://gw\.geneanet\.org/[^"]*"[^>]*>([^<]+)</a>', res.text)
+                        if place_matches:
+                            meta["location"] = html.unescape(place_matches[0]).strip()
+                        surname_matches = re.findall(r'<a\s+target="_blank"\s+class="tc\d(?:\s+tw)?\s+ts\d">([^<]+)</a>', res.text)
+                        if surname_matches:
+                            meta["bio"] = "Noms fréquents: " + ", ".join(html.unescape(s).strip() for s in surname_matches[:8])
                     else:
                         meta = extract_profile_meta(res.text)
 
