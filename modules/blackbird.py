@@ -469,12 +469,20 @@ class BlackbirdScanner:
                     if not is_found:
                         # No API key configured, or the keyapi.ai call
                         # itself failed (quota exhausted, outage, etc.) -
-                        # either way, fall back to the old redirect
-                        # heuristic (missing accounts redirect, via
-                        # allow_redirects, to pinterest.com/?show_error=true)
-                        # rather than reporting nothing at all.
+                        # fall back to the old heuristics rather than
+                        # reporting nothing at all. A missing account
+                        # either redirects (via allow_redirects) to
+                        # pinterest.com/?show_error=true, or renders a
+                        # normal 200 profile shell whose embedded
+                        # __PWS_DATA__ JSON carries the real "not found"
+                        # signal on the UserResource fetch
+                        # (resource_response.http_status == 404) instead.
                         res = session.get(url, headers=self.headers, timeout=10, allow_redirects=True)
-                        if res.status_code == 200 and "show_error=true" not in res.url:
+                        if (
+                            res.status_code == 200
+                            and "show_error=true" not in res.url
+                            and '"http_status":404' not in res.text
+                        ):
                             is_found = True
                             meta = extract_profile_meta(res.text)
                     if is_found:
@@ -548,7 +556,11 @@ class BlackbirdScanner:
                     is_found = False
                     try:
                         tumblr_res = session.get(url, headers=self.headers, timeout=10, allow_redirects=False)
-                        is_found = tumblr_res.status_code != 404
+                        # A missing blog can come back as a real 404, or as
+                        # a soft-404 (non-404 status) whose body still says
+                        # "There's nothing here" - checking status alone
+                        # treated the second case as a false positive.
+                        is_found = tumblr_res.status_code != 404 and "There's nothing here" not in tumblr_res.text
                     except Exception:
                         pass
                     if is_found:

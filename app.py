@@ -209,9 +209,15 @@ def instagram_login_start():
     from modules.instagram_session import SESSION_FILE
 
     cl = Client()
-    try:
-        if os.path.exists(SESSION_FILE):
+    if os.path.exists(SESSION_FILE):
+        try:
             cl.load_settings(SESSION_FILE)
+        except Exception:
+            # A stale/incompatible session file must not permanently break
+            # logins - fall back to a clean client; a successful login
+            # below overwrites the bad file.
+            cl = Client()
+    try:
         cl.login(username, password)
         cl.dump_settings(SESSION_FILE)
         _persist_instagram_credentials(username, password)

@@ -23,9 +23,17 @@ def get_authenticated_client():
         return None
 
     cl = Client()
-    try:
-        if os.path.exists(SESSION_FILE):
+    if os.path.exists(SESSION_FILE):
+        try:
             cl.load_settings(SESSION_FILE)
+        except Exception:
+            # A stale/incompatible session file (e.g. saved by a different
+            # instagrapi version, or missing fields instagrapi's own init()
+            # can't tolerate) must not permanently break every future
+            # login - fall back to a clean client and log in from scratch;
+            # a successful login below overwrites the bad file.
+            cl = Client()
+    try:
         cl.login(username, password)
         cl.dump_settings(SESSION_FILE)
         return cl
