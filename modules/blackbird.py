@@ -530,6 +530,88 @@ class BlackbirdScanner:
 
         return True, meta
 
+    def check_kick(self):
+        """Kick existence + profile info from its own channels API - the
+        response is JSON, not an HTML page, so the generic og-tag scraper
+        would come back empty. Only the fields actually useful for OSINT
+        (bio, avatar, linked socials, followers, ban/live status) are
+        surfaced - the API also returns internal IDs, playback tokens and
+        chatroom config that aren't worth showing."""
+        try:
+            res = requests.get(
+                f"https://kick.com/api/v1/channels/{self.username}",
+                headers=self.headers,
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            data = res.json()
+            if not data.get("id"):
+                return False, {}
+        except Exception:
+            return False, {}
+
+        user = data.get("user") or {}
+        meta = {}
+
+        if user.get("profile_pic"):
+            meta["avatar"] = user["profile_pic"]
+
+        meta["name"] = user.get("username") or self.username
+
+        bio_parts = []
+        if user.get("bio"):
+            bio_parts.append(user["bio"])
+        socials = [f"{k.capitalize()}: {user[k]}" for k in
+                   ("instagram", "twitter", "youtube", "discord", "tiktok", "facebook") if user.get(k)]
+        if socials:
+            bio_parts.append(" | ".join(socials))
+        if bio_parts:
+            meta["bio"] = " — ".join(bio_parts)
+
+        stats_parts = [f"{data.get('followersCount', 0)} followers"]
+        if data.get("is_affiliate"):
+            stats_parts.append("Affiliate")
+        if data.get("verified"):
+            stats_parts.append("Verified")
+        if data.get("is_banned"):
+            stats_parts.append("BANNED")
+        stats_parts.append("LIVE now" if data.get("livestream") else "Offline")
+        meta["stats"] = " / ".join(stats_parts)
+
+        return True, meta
+
+    def check_gravatar(self):
+        """Gravatar existence + photo via its own legacy JSON profile
+        endpoint - a plain "profileUrl" substring check (the old
+        behaviour) never surfaced the photo, which is the whole point of
+        a Gravatar hit."""
+        try:
+            res = requests.get(
+                f"https://en.gravatar.com/{self.username}.json",
+                headers=self.headers,
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            entries = (res.json() or {}).get("entry") or []
+            if not entries:
+                return False, {}
+        except Exception:
+            return False, {}
+
+        data = entries[0]
+        meta = {}
+
+        photos = data.get("photos") or []
+        avatar = (photos[0].get("value") if photos else None) or data.get("thumbnailUrl")
+        if avatar:
+            meta["avatar"] = avatar
+
+        meta["name"] = data.get("displayName") or data.get("preferredUsername") or self.username
+
+        return True, meta
+
     def check_nexon(self):
         """Vérification via l'API interne de Nexon (Email ou Username)"""
         url = "https://www.nexon.com/api/regional-auth/v1.0/no-auth/login/validate"
@@ -585,7 +667,10 @@ class BlackbirdScanner:
 
             # --- gaming, esport ---
             ("Twitch", f"https://www.twitch.tv/{self.username}", "twitch_check", None),
-            ("Kick", f"https://kick.com/api/v1/channels/{self.username}", "status", 200),
+            # Via Kick's own channels API (JSON, not a scraped page) -
+            # pulls bio/avatar/socials/followers/live status straight out
+            # of the response instead of a bare existence check.
+            ("Kick", f"https://kick.com/api/v1/channels/{self.username}", "kick_check", None),
             ("Discord", f"https://discord.com/invite/{self.username}", "discord_size_check", 22000),
             ("Steam", f"https://steamcommunity.com/id/{self.username}", "text_present", "g_rgProfileData"),
             ("Roblox", f"https://www.roblox.com/user.aspx?username={self.username}", "url_not_contains", "users/0/profile"),
@@ -648,7 +733,9 @@ class BlackbirdScanner:
             ("NGL", f"https://ngl.link/{self.username}", "ngl_check", None),
             ("BuyMeACoffee", f"https://www.buymeacoffee.com/{self.username}", "text_not_present", "couldn't find that page"),
             ("Patreon", f"https://www.patreon.com/{self.username}", "status", 200),
-            ("Gravatar", f"http://en.gravatar.com/{self.username}.json", "text_present", '"profileUrl"'),
+            # Pulls the photo/display name straight out of the JSON
+            # profile instead of just confirming "profileUrl" is present.
+            ("Gravatar", f"https://en.gravatar.com/{self.username}.json", "gravatar_check", None),
             # Now via check_polarsteps (Polarsteps' own api.polarsteps.com
             # API) instead of scraping the HTML page - more reliable and
             # returns real profile fields directly.
@@ -855,6 +942,26 @@ class BlackbirdScanner:
                     is_found, meta = self.check_letterboxd()
                     if is_found:
                         console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "gravatar_check":
+                    is_found, meta = self.check_gravatar()
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "kick_check":
+                    is_found, meta = self.check_kick()
+                    if is_found:
+                        console.success(site, url.split("/api/v1/channels/")[0] + f"/{self.username}")
                         found_any = True
                         print_profile_meta(meta)
                         if meta.get("avatar"):
