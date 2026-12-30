@@ -11,7 +11,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 
 # display and conf
 from core.display import console as old_console
-from core.config import is_valid_email, is_valid_phone, PROTON_DOMAINS
+from core.config import is_valid_email, is_valid_phone, is_valid_ip, is_valid_domain, PROTON_DOMAINS
 from core.scrape import print_profile_meta
 
 # OSINT modules
@@ -66,7 +66,9 @@ from modules import (
     PokemonShowdownScanner,
     XboxGamertagScanner,
     LeakCheckScanner,
-    VintedScanner
+    VintedScanner,
+    IPScanner,
+    DomainScanner
 )
 
 # encoding
@@ -102,14 +104,27 @@ def run_concurrent_checks(checks, target, max_workers=20):
             yield name, scanner, result
 
 class EpeiosPro:
-    def __init__(self, target):
+    def __init__(self, target, forced_type=None):
         self.target = target
+        # None = auto-detect (the historical behavior); otherwise one of
+        # "phone"/"email"/"ip"/"domain"/"username" - set when the caller
+        # (the web UI's type selector) overrides detection explicitly.
+        self.forced_type = forced_type
 
     async def scan(self):
         rich_console.print(Panel(f"[bold cyan]TARGET : {self.target}[/bold cyan]", expand=False))
-        
-        is_email = is_valid_email(self.target)
-        is_phone = (not is_email) and is_valid_phone(self.target)
+
+        if self.forced_type:
+            is_phone = self.forced_type == "phone"
+            is_email = self.forced_type == "email"
+            is_ip = self.forced_type == "ip"
+            is_domain = self.forced_type == "domain"
+        else:
+            is_email = is_valid_email(self.target)
+            is_phone = (not is_email) and is_valid_phone(self.target)
+            is_ip = (not is_email and not is_phone) and is_valid_ip(self.target)
+            is_domain = (not is_email and not is_phone and not is_ip) and is_valid_domain(self.target)
+
         hr = HudsonRockScanner()
 
         if is_phone:
@@ -202,6 +217,16 @@ class EpeiosPro:
                 rich_console.print(f"\n[bold yellow]! Found username pivot:[/bold yellow] {found_username}")
                 pivot_scanner = EpeiosPro(found_username)
                 await pivot_scanner.scan()
+
+        elif is_ip:
+            with Progress(SpinnerColumn(), TextColumn("{task.description}"), transient=True) as progress:
+                progress.add_task(description="Scanning IP address...", total=None)
+                IPScanner(self.target).scan()
+
+        elif is_domain:
+            with Progress(SpinnerColumn(), TextColumn("{task.description}"), transient=True) as progress:
+                progress.add_task(description="Scanning domain...", total=None)
+                DomainScanner(self.target).scan()
 
         else:
             # --- WORKFLOW USERNAME ---

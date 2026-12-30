@@ -92,8 +92,12 @@ class RedditScanner:
     def scan(self):
         try:
             res = self.session.get(self.url, headers=self.headers, timeout=15)
-        except Exception as e:
-            console.error("Reddit Scraper", str(e))
+        except Exception:
+            # Silent, like every other failure path below - a network
+            # hiccup (timeout, DNS, etc.) isn't worth a visible error line,
+            # and printing one here (before module_header runs, which only
+            # happens once a profile is actually found) used to get
+            # mis-attributed to whichever module's block was still open.
             return False
 
         if res.status_code == 404:

@@ -345,6 +345,38 @@ class BlackbirdScanner:
 
         return True, meta
 
+    def check_dailymotion(self):
+        """Dailymotion existence via its own api.dailymotion.com/user/ API -
+        the profile page itself is a client-rendered SPA shell, so a
+        missing account still comes back 200 with "not_found"/"Not found"
+        text that isn't reliably distinguishable from a real profile's own
+        content."""
+        try:
+            res = requests.get(
+                f"https://api.dailymotion.com/user/{quote(self.username)}",
+                params={"fields": "id,screenname,url"},
+                headers={"accept": "application/json", "user-agent": self.headers["User-Agent"]},
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            data = res.json()
+            if not data.get("id"):
+                return False, {}
+        except Exception:
+            return False, {}
+
+        meta = {}
+        if data.get("screenname"):
+            meta["name"] = data["screenname"]
+        # Stashed under a key print_profile_meta doesn't render - popped
+        # off by the caller to use as the displayed profile link instead
+        # of the /user/<queried-username> URL, since the API's own "url"
+        # reflects the account's real (possibly differently-cased) handle.
+        if data.get("url"):
+            meta["profile_url"] = data["url"]
+        return True, meta
+
     def check_letterboxd(self):
         """Letterboxd existence + profile info, parsed from the profile
         page's own markup instead of the generic extract_profile_meta -
@@ -494,7 +526,6 @@ class BlackbirdScanner:
             # --- dating, adults ---
             ("Tinder", f"https://tinder.com/@{self.username}", "text_not_present", "The person you're looking for may have changed their ID but there are plenty more people to see on Tinder."),
             ("XVideos", f"https://www.xvideos.com/profiles/{self.username}", "status", 200),
-            ("Pornhub", f"https://www.pornhub.com/users/{self.username}", "status", 200),
 
             # --- forums, writings ---
             ("Medium", f"https://medium.com/@{self.username}", "text_not_present", "Out of nothing, something."),
@@ -526,10 +557,11 @@ class BlackbirdScanner:
             # instead, which actually distinguishes found from not-found.
             ("VLR.gg", f"https://www.vlr.gg/user/{self.username}", "text_not_present", "Page Not Found"),
             ("JeuxVideo.com", f"https://www.jeuxvideo.com/profil/{self.username}", "text_not_present", "Profil introuvable"),
-            # A missing Dailymotion account can still come back 200 (soft
-            # 404 - the SPA shell renders client-side) with "not_found" or
-            # "Not found" somewhere in the response instead of a real 404
-            # status, so status alone isn't reliable.
+            # Via Dailymotion's own api.dailymotion.com/user/ API instead of
+            # scraping the profile page - that page is a client-rendered
+            # SPA shell, so a missing account still comes back 200 with
+            # "not_found"/"Not found" text indistinguishable from a real
+            # profile's own content.
             ("Dailymotion", f"https://www.dailymotion.com/user/{self.username}", "dailymotion_check", None),
             # Now via check_bandlab (BandLab's own bandlab.com/api/v1.3
             # API) instead of the generic default-og:image heuristic.
@@ -650,6 +682,16 @@ class BlackbirdScanner:
                             avatars.append((site, meta["avatar"]))
                     continue
 
+                if check_type == "dailymotion_check":
+                    is_found, meta = self.check_dailymotion()
+                    if is_found:
+                        console.success(site, meta.pop("profile_url", url))
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
                 if check_type == "letterboxd_check":
                     is_found, meta = self.check_letterboxd()
                     if is_found:
@@ -725,8 +767,6 @@ class BlackbirdScanner:
                         if self.username.lower() in res.text.lower() and "show_error=true" not in res.url: is_found = True
                 elif check_type == "duolingo_check":
                     if res.status_code == 200 and "/errors/" not in res.url and "Learn a language for free" not in res.text: is_found = True
-                elif check_type == "dailymotion_check":
-                    if res.status_code == 200 and "not_found" not in res.text and "Not found" not in res.text: is_found = True
                 elif check_type == "ngl_check":
                     if res.status_code == 200 and "Could not find user" not in res.text: is_found = True
 
