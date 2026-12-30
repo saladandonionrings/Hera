@@ -298,14 +298,27 @@ class BlackbirdScanner:
         profile = payload.get("profile") or {}
         meta = {}
 
-        if profile.get("avatar"):
-            meta["avatar"] = profile["avatar"]
+        # avatar is an object with several resized variants, not a bare
+        # URL - "original" is the highest resolution one available.
+        avatar = profile.get("avatar") or {}
+        avatar_url = avatar.get("original") or avatar.get("default") or avatar.get("thumb")
+        if avatar_url:
+            meta["avatar"] = avatar_url
 
         full_name = " ".join(filter(None, [profile.get("first_name"), profile.get("last_name")])).strip()
         meta["name"] = full_name or profile.get("display_name") or self.username
 
-        if profile.get("biography"):
-            meta["bio"] = profile["biography"]
+        bio = (profile.get("biography") or "").strip()
+        # Linked outside accounts (Instagram, YouTube, etc.) are some of
+        # the most useful OSINT data this API returns - there's no
+        # dedicated meta field for them, so fold them into the bio text.
+        social_links = payload.get("social_networks") or []
+        if social_links:
+            links_text = ", ".join(f"{s.get('text', '?')}: {s.get('uri', '')}" for s in social_links if s.get("uri"))
+            if links_text:
+                bio = f"{bio} | Social: {links_text}" if bio else f"Social: {links_text}"
+        if bio:
+            meta["bio"] = bio
 
         if profile.get("location"):
             meta["location"] = profile["location"]
