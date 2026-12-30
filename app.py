@@ -11,6 +11,9 @@ import uuid
 from flask import Flask, render_template, request, jsonify, Response
 
 from main import EpeiosPro
+from core.config import detect_target_type
+
+VALID_TARGET_TYPES = {"phone", "email", "ip", "domain", "username"}
 
 app = Flask(__name__)
 
@@ -263,10 +266,21 @@ def instagram_login_verify():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route('/detect-type')
+def detect_type():
+    """Best-effort target-type detection, used by the UI to pre-select the
+    type dropdown (email/phone/ip/domain/username) before a scan - the user
+    can always override it, which is sent back as &type= on /scan-stream."""
+    target = (request.args.get('target') or '').strip()
+    return jsonify({"type": detect_target_type(target)})
+
 @app.route('/scan', methods=['POST'])
 def start_investigation():
     payload = request.get_json(silent=True) or {}
     target = (payload.get('target') or '').strip()
+    forced_type = payload.get('type') or None
+    if forced_type not in VALID_TARGET_TYPES:
+        forced_type = None
 
     if not target:
         return jsonify({"error": "No target given."}), 400
@@ -275,7 +289,7 @@ def start_investigation():
     sys.stdout = output_capture
 
     try:
-        epeios = EpeiosPro(target)
+        epeios = EpeiosPro(target, forced_type=forced_type)
         asyncio.run(epeios.scan())
     except Exception as e:
         print(f"Error: {e}")
@@ -292,6 +306,9 @@ def scan_stream():
     UI can render results as soon as each module prints them, instead of
     waiting for the entire multi-module scan to finish."""
     target = (request.args.get('target') or '').strip()
+    forced_type = request.args.get('type') or None
+    if forced_type not in VALID_TARGET_TYPES:
+        forced_type = None
 
     if not target:
         return jsonify({"error": "No target given."}), 400
@@ -312,7 +329,7 @@ def scan_stream():
             old_stdout = sys.stdout
             sys.stdout = QueueWriter()
             try:
-                epeios = EpeiosPro(target)
+                epeios = EpeiosPro(target, forced_type=forced_type)
                 asyncio.run(epeios.scan())
             except Exception as e:
                 error_holder['error'] = str(e)

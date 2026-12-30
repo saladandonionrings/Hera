@@ -222,6 +222,22 @@
             margin-top: 2rem;
         }
 
+        /* Target-type selector chips under the search bar - "Auto" (with a
+           live-detected hint) plus one chip per type the backend knows how
+           to scan, for when detection guesses wrong. */
+        .type-chip {
+            padding: .32rem .75rem; border-radius: 999px;
+            border: 1px solid var(--border); color: var(--text-faint);
+            background: transparent; cursor: pointer; transition: all .15s ease;
+            text-transform: uppercase; letter-spacing: .04em; font-size: 10.5px; font-weight: 600;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+        }
+        .type-chip:hover { border-color: var(--border-strong); color: var(--text); }
+        .type-chip-active {
+            background: rgba(var(--accent), .16); border-color: rgba(var(--accent), .55); color: rgb(var(--accent));
+        }
+        #type-detected-hint { font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .7; }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {
                 animation-duration: .01ms !important;
@@ -288,6 +304,14 @@
                         <i id="search-btn-icon" class="fa-solid fa-arrow-right"></i>
                         <span id="search-btn-label">Scan</span>
                     </button>
+                </div>
+                <div id="type-selector" class="flex flex-wrap items-center justify-center gap-1.5 mt-3">
+                    <button type="button" data-type="auto" class="type-chip type-chip-active" onclick="selectTargetType('auto')">Auto <span id="type-detected-hint"></span></button>
+                    <button type="button" data-type="username" class="type-chip" onclick="selectTargetType('username')">Username</button>
+                    <button type="button" data-type="email" class="type-chip" onclick="selectTargetType('email')">Email</button>
+                    <button type="button" data-type="phone" class="type-chip" onclick="selectTargetType('phone')">Phone</button>
+                    <button type="button" data-type="ip" class="type-chip" onclick="selectTargetType('ip')">IP Address</button>
+                    <button type="button" data-type="domain" class="type-chip" onclick="selectTargetType('domain')">Domain</button>
                 </div>
             </form>
         </div>
@@ -941,6 +965,8 @@
         if (t.includes('ROBLOX')) return { icon: 'fa-solid fa-cube' };
         if (t.includes('MINECRAFT') || t.includes('MOJANG')) return { icon: 'fa-solid fa-cubes' };
         if (t.includes('HACKERNEWS') || t.includes('YCOMBINATOR')) return { icon: 'fa-brands fa-hacker-news' };
+        if (t === 'IP ADDRESS') return { icon: 'fa-solid fa-network-wired' };
+        if (t === 'DOMAIN') return { icon: 'fa-solid fa-server' };
         return { icon: 'fa-solid fa-globe' };
     }
 
@@ -1618,6 +1644,7 @@
         if (t.includes('GITHUB')) return { accent: '#0f172a', tint: '#f1f5f9' };
         if (t.includes('PHONE')) return { accent: '#0d9488', tint: '#f0fdfa' };
         if (t.includes('HUDSON') || t.includes('BREACH') || t.includes('STEALER')) return { accent: '#dc2626', tint: '#fef2f2' };
+        if (t === 'IP ADDRESS' || t === 'DOMAIN') return { accent: '#0f766e', tint: '#f0fdfa' };
         return { accent: '#b45309', tint: '#fffbeb' };
     }
 
@@ -1900,6 +1927,47 @@
         if (hasAnyResults()) exportBar.classList.remove('hidden');
     }
 
+    // Mirrors core.config.detect_target_type() server-side - used for the
+    // live "(detected: X)" hint next to the Auto chip, purely a UI
+    // convenience. The backend re-detects independently when "Auto" is
+    // the active chip, so a mismatch here is cosmetic, never a scan bug.
+    function detectTypeClientSide(value) {
+        const candidate = value.trim();
+        if (!candidate) return 'unknown';
+        if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(candidate)) return 'email';
+        // IP checked before the (loose) phone heuristic below - "192.168.1.1"
+        // with its dots stripped is 9 digits and would otherwise pass as a phone number.
+        if (/^(\d{1,3}\.){3}\d{1,3}$/.test(candidate) && candidate.split('.').every(n => Number(n) >= 0 && Number(n) <= 255)) return 'ip';
+        if (candidate.includes(':') && /^[0-9a-fA-F:]+$/.test(candidate)) return 'ip';
+        const digits = candidate.replace(/[\s\-.()]/g, '');
+        if (/^\+?\d{6,}$/.test(digits)) return 'phone';
+        if (/^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*\.[A-Za-z]{2,63}$/.test(candidate)) return 'domain';
+        return 'username';
+    }
+
+    const TYPE_LABELS = { username: 'Username', email: 'Email', phone: 'Phone', ip: 'IP Address', domain: 'Domain' };
+    const TYPE_ICONS = { username: 'fa-user', email: 'fa-envelope', phone: 'fa-phone', ip: 'fa-network-wired', domain: 'fa-globe' };
+    let selectedTargetType = 'auto'; // 'auto' or one of TYPE_LABELS' keys - set by the chips below
+
+    function updateDetectedHint() {
+        const hint = document.getElementById('type-detected-hint');
+        if (selectedTargetType !== 'auto') { hint.textContent = ''; return; }
+        const detected = detectTypeClientSide(document.getElementById('target').value);
+        hint.textContent = TYPE_LABELS[detected] ? `(${TYPE_LABELS[detected]})` : '';
+    }
+
+    function selectTargetType(type) {
+        selectedTargetType = type;
+        document.querySelectorAll('.type-chip').forEach(el => {
+            el.classList.toggle('type-chip-active', el.dataset.type === type);
+        });
+        updateDetectedHint();
+    }
+
+    function resolvedTargetType(target) {
+        return selectedTargetType !== 'auto' ? selectedTargetType : detectTypeClientSide(target);
+    }
+
     function runInvestigation() {
         const targetInput = document.getElementById('target');
         const target = targetInput.value.trim();
@@ -1926,10 +1994,11 @@
         createStatTiles();
 
         setLoading(true);
-        const isEmail = target.includes('@');
+        const resolvedType = resolvedTargetType(target);
+        const typeIcon = TYPE_ICONS[resolvedType] || 'fa-user';
         targetSummary.innerHTML = `
             <div class="flex items-center gap-2 mb-1.5">
-                <i class="fa-solid ${isEmail ? 'fa-envelope' : 'fa-user'} text-rose-400 text-xs"></i>
+                <i class="fa-solid ${typeIcon} text-rose-400 text-xs"></i>
                 <span class="mono text-[10px] uppercase tracking-wider text-zinc-400">Target</span>
             </div>
             <p class="text-[15px] text-zinc-100 break-all font-medium">${escapeHtml(target)}</p>`;
@@ -1937,7 +2006,8 @@
         setStatus('SCANNING...', 'bg-rose-500', true, 'text-rose-400');
 
         let gotAnyUpdate = false;
-        const es = new EventSource(`/scan-stream?target=${encodeURIComponent(target)}`);
+        const typeParam = selectedTargetType !== 'auto' ? `&type=${encodeURIComponent(selectedTargetType)}` : '';
+        const es = new EventSource(`/scan-stream?target=${encodeURIComponent(target)}${typeParam}`);
 
         es.onmessage = (event) => {
             try {
@@ -1994,6 +2064,7 @@
         e.preventDefault();
         runInvestigation();
     });
+    document.getElementById('target').addEventListener('input', updateDetectedHint);
     </script>
 </body>
 </html>
