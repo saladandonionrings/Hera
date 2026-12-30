@@ -4,13 +4,34 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Hera — digital footprint intelligence by email, username or phone number.">
-    <meta name="theme-color" content="#0b0d12">
+    <meta name="theme-color" content="#050304">
     <title>Hera — Web OSINT</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230b0d12'/%3E%3Crect x='7' y='7' width='86' height='86' rx='16' fill='%23f43f5e'/%3E%3Ctext x='50' y='67' font-size='48' font-family='Arial,sans-serif' font-weight='800' fill='%230b0d12' text-anchor='middle'%3EH%3C/text%3E%3C/svg%3E">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23050304'/%3E%3Crect x='7' y='7' width='86' height='86' rx='16' fill='%23c6334f'/%3E%3Ctext x='50' y='67' font-size='48' font-family='Arial,sans-serif' font-weight='800' fill='%23050304' text-anchor='middle'%3EH%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        /* Repurpose Tailwind's "rose" scale as the app's burgundy accent -
+           every existing rose-300/400/500 utility class across the markup
+           (buttons, borders, links, icons) picks this up automatically, so
+           the whole UI recolors from one place instead of hundreds of
+           scattered class edits. */
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        rose: {
+                            50: '#fbeef1', 100: '#f6d9df', 200: '#ecb3c0',
+                            300: '#df8699', 400: '#c6334f', 500: '#8f1b35',
+                            600: '#6e1529', 700: '#551020', 800: '#3d0b17',
+                            900: '#26070e', 950: '#160408',
+                        },
+                    },
+                },
+            },
+        };
+    </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         /* Design system: a very minimalist, near-monochrome dark dashboard -
@@ -28,21 +49,56 @@
            --surface - brightened to ~5.5:1). */
         :root {
             color-scheme: dark;
-            --accent: 251, 113, 133;      /* rose-400 */
-            --bg: #0b0d12;
-            --surface: #12141a;
-            --surface-2: #171a21;
-            --border: rgba(255,255,255,.08);
-            --border-strong: rgba(255,255,255,.16);
-            --text: #eef0f3;
-            --text-dim: #939aa8;
-            --text-faint: #848d9d;
+            --accent: 198, 51, 79;        /* burgundy (rose-400 above) */
+            --bg: #050304;
+            --surface: #0f0a0c;
+            --surface-2: #170f12;
+            --border: rgba(255,235,238,.07);
+            --border-strong: rgba(255,235,238,.16);
+            --text: #f1eef0;
+            --text-dim: #a2939a;
+            --text-faint: #8f8186;
         }
 
-        * { scrollbar-width: thin; scrollbar-color: #2a2d36 transparent; }
+        * { scrollbar-width: thin; scrollbar-color: #35161c transparent; }
         ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-thumb { background: #2a2d36; border-radius: 999px; }
-        ::selection { background: rgba(251, 113, 133, .28); color: #f4f4f5; }
+        ::-webkit-scrollbar-thumb { background: #35161c; border-radius: 999px; }
+        ::selection { background: rgba(198, 51, 79, .32); color: #f6eef0; }
+
+        /* ===== Leopard texture - "ghost rosette" markings (as on a black
+           panther: visible as a subtle tonal pattern, not high-contrast
+           spots) used as a decorative touch, never as the dominant motif. ===== */
+        .leopard-bg, .leopard-accent {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cdefs%3E%3Cpattern id='leo' width='220' height='220' patternUnits='userSpaceOnUse'%3E%3Cg fill='none' stroke='%236e1529' stroke-width='3' stroke-linecap='round' opacity='0.6'%3E%3Cg transform='rotate(12 41 50)'%3E%3Cpath d='M30,40 q10,-12 22,-4 q6,12 -4,20 q-12,6 -20,-6 q-4,-6 2,-10'/%3E%3Ccircle cx='38' cy='44' r='2.4' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(-22 132 38) scale(1.12)' transform-origin='132 38'%3E%3Cpath d='M120,30 q12,-10 24,0 q4,14 -10,18 q-14,2 -18,-10 q0,-6 4,-8'/%3E%3Ccircle cx='130' cy='34' r='2.6' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(38 71 128)'%3E%3Cpath d='M60,120 q12,-10 22,-2 q6,12 -6,20 q-12,4 -18,-8 q-2,-6 2,-10'/%3E%3Ccircle cx='68' cy='124' r='2.2' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(-14 171 118) scale(.92)' transform-origin='171 118'%3E%3Cpath d='M160,110 q10,-12 22,-2 q6,12 -6,18 q-14,4 -20,-8 q-2,-6 4,-8'/%3E%3Ccircle cx='170' cy='114' r='2.4' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(52 41 178)'%3E%3Cpath d='M30,170 q10,-10 20,0 q6,12 -6,18 q-12,4 -18,-8 q0,-6 4,-10'/%3E%3Ccircle cx='38' cy='174' r='2.2' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(-32 149 188) scale(1.08)' transform-origin='149 188'%3E%3Cpath d='M140,180 q12,-8 22,2 q4,12 -8,16 q-14,4 -18,-8 q-2,-6 4,-10'/%3E%3Ccircle cx='148' cy='184' r='2.6' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3C/g%3E%3Cg fill='%236e1529' opacity='0.45'%3E%3Ccircle cx='95' cy='75' r='1.8'/%3E%3Ccircle cx='190' cy='60' r='1.6'/%3E%3Ccircle cx='10' cy='110' r='1.8'/%3E%3Ccircle cx='100' cy='200' r='1.6'/%3E%3Ccircle cx='5' cy='5' r='1.4'/%3E%3Ccircle cx='205' cy='160' r='1.5'/%3E%3C/g%3E%3C/pattern%3E%3C/defs%3E%3Crect width='220' height='220' fill='url(%23leo)'/%3E%3C/svg%3E");
+        }
+        .leopard-bg {
+            position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            background-size: 220px 220px;
+            opacity: .055;
+            animation: leopardDrift 130s linear infinite;
+        }
+        .leopard-accent {
+            position: absolute; inset: 0; z-index: -1; pointer-events: none;
+            background-size: 170px 170px;
+            opacity: .22;
+            -webkit-mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 50%, transparent 100%);
+            mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 50%, transparent 100%);
+            animation: leopardDrift 150s linear infinite reverse;
+        }
+        @keyframes leopardDrift {
+            from { background-position: 0 0; }
+            to { background-position: 440px 220px; }
+        }
+        @keyframes brandGlowPulse {
+            0%, 100% { opacity: .35; transform: scale(1); }
+            50% { opacity: .7; transform: scale(1.1); }
+        }
+        .brand-glow {
+            position: absolute; inset: -45%; z-index: -1; pointer-events: none;
+            background: radial-gradient(circle, rgba(198,51,79,.6), transparent 70%);
+            filter: blur(22px);
+            animation: brandGlowPulse 4.5s ease-in-out infinite;
+        }
 
         html { scroll-behavior: smooth; }
         body {
@@ -58,8 +114,23 @@
         /* Compact brand mark used once in the header and once (larger) in
            the hero - a plain rounded square, no coin/seal treatment. */
         .brand-mark {
-            background: linear-gradient(155deg, #fb7185, #881337 65%);
-            box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset, 0 6px 16px -6px rgba(251,113,133,.45);
+            position: relative;
+            background: linear-gradient(155deg, #c6334f, #26070e 65%);
+            box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset, 0 6px 16px -6px rgba(198,51,79,.5);
+        }
+
+        /* Sheen that sweeps across the primary "Scan" button - the one
+           purely decorative, always-on motion cue in the UI. */
+        #search-btn { position: relative; overflow: hidden; }
+        #search-btn::after {
+            content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+            background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%);
+            transform: translateX(-130%);
+            animation: btnSheen 3.6s ease-in-out infinite;
+        }
+        @keyframes btnSheen {
+            0%, 40% { transform: translateX(-130%); }
+            65%, 100% { transform: translateX(130%); }
         }
 
         @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -162,9 +233,10 @@
     </style>
 </head>
 <body>
+    <div class="leopard-bg" aria-hidden="true"></div>
 
     <!-- ===== TOP BAR ===== -->
-    <header class="sticky top-0 z-30 bg-[#0b0d12]/90 backdrop-blur-md border-b border-white/[.07]">
+    <header class="sticky top-0 z-30 bg-[#050304]/90 backdrop-blur-md border-b border-white/[.07]">
         <div class="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
             <div class="flex items-center gap-2.5">
                 <div class="brand-mark w-8 h-8 rounded-lg flex items-center justify-center shrink-0">
@@ -193,9 +265,11 @@
     <div class="max-w-6xl mx-auto px-5 sm:px-8">
 
         <!-- Search: large & centered on load, collapses into a compact bar on first scan -->
-        <div id="hero-outer" class="flex flex-col items-center justify-center text-center" style="min-height:50vh;">
+        <div id="hero-outer" class="relative flex flex-col items-center justify-center text-center" style="min-height:50vh;">
+            <div class="leopard-accent" aria-hidden="true"></div>
             <div id="hero-brand" class="mb-8" style="max-height:220px; overflow:hidden;">
-                <div class="brand-mark w-14 h-14 mx-auto mb-6 rounded-2xl flex items-center justify-center">
+                <div class="brand-mark relative w-14 h-14 mx-auto mb-6 rounded-2xl flex items-center justify-center">
+                    <div class="brand-glow" aria-hidden="true"></div>
                     <i class="fa-solid fa-fingerprint text-xl text-white"></i>
                 </div>
                 <h1 class="text-3xl sm:text-[2.5rem] font-bold tracking-tight text-zinc-50">Investigate a digital footprint</h1>
@@ -205,12 +279,12 @@
             </div>
 
             <form id="search-form" class="w-full max-w-2xl" autocomplete="off">
-                <div class="flex items-center gap-2 bg-[#12141a] border border-white/10 rounded-xl p-2 shadow-2xl shadow-black/40 focus-within:border-rose-400/50 focus-within:ring-4 focus-within:ring-rose-400/10 transition-all">
+                <div class="flex items-center gap-2 bg-[#0f0a0c] border border-white/10 rounded-xl p-2 shadow-2xl shadow-black/40 focus-within:border-rose-400/50 focus-within:ring-4 focus-within:ring-rose-400/10 transition-all">
                     <i id="search-icon" class="fa-solid fa-magnifying-glass text-zinc-400 pl-3.5 text-base"></i>
                     <input id="target" type="text" placeholder="name@domain.com, username or +33612345678" aria-label="Target to investigate: email, username or phone number"
                            class="flex-1 min-w-0 bg-transparent outline-none placeholder:text-zinc-600 text-zinc-100 text-[15px] px-3 py-3.5">
                     <button id="search-btn" type="submit"
-                            class="bg-rose-500 hover:bg-rose-400 active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed text-[#0b0d12] font-semibold rounded-lg flex items-center gap-2 shrink-0 transition-all text-[14px] px-5 py-3">
+                            class="bg-rose-500 hover:bg-rose-400 active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg flex items-center gap-2 shrink-0 transition-all text-[14px] px-5 py-3">
                         <i id="search-btn-icon" class="fa-solid fa-arrow-right"></i>
                         <span id="search-btn-label">Scan</span>
                     </button>
@@ -231,11 +305,11 @@
             <!-- Export -->
             <div id="export-bar" class="hidden mb-6 flex justify-end gap-2">
                 <button type="button" onclick="exportMarkdown()" title="Export as Markdown"
-                        class="bg-[#12141a] border border-white/10 hover:border-rose-400/40 text-zinc-400 hover:text-rose-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
+                        class="bg-[#0f0a0c] border border-white/10 hover:border-rose-400/40 text-zinc-400 hover:text-rose-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
                     <i class="fa-brands fa-markdown"></i> Markdown
                 </button>
                 <button type="button" onclick="exportPdf()" title="Export as PDF"
-                        class="bg-[#12141a] border border-white/10 hover:border-emerald-400/40 text-zinc-400 hover:text-emerald-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
+                        class="bg-[#0f0a0c] border border-white/10 hover:border-emerald-400/40 text-zinc-400 hover:text-emerald-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
                     <i class="fa-solid fa-file-pdf"></i> PDF
                 </button>
             </div>
@@ -266,7 +340,7 @@
 
     <!-- ===== GHUNT AUTH DRAWER ===== -->
     <div id="ghunt-overlay" onclick="toggleGhuntDrawer()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"></div>
-    <div id="ghunt-drawer" class="fixed top-0 right-0 h-full w-full sm:w-[30rem] bg-[#0f1116] border-l border-white/10 z-50 translate-x-full transition-transform duration-300 ease-out flex flex-col shadow-2xl">
+    <div id="ghunt-drawer" class="fixed top-0 right-0 h-full w-full sm:w-[30rem] bg-[#170f12] border-l border-white/10 z-50 translate-x-full transition-transform duration-300 ease-out flex flex-col shadow-2xl">
         <div class="flex items-center justify-between px-6 py-5 border-b border-white/10 shrink-0">
             <div class="flex items-center gap-2.5">
                 <i class="fa-solid fa-key text-rose-400 text-sm"></i>
@@ -285,9 +359,9 @@
                     browser extension, export your logged-in Google session as base64, then paste it below.
                 </p>
                 <textarea id="ghunt-cookies" rows="8" placeholder="Paste base64-encoded credentials here..."
-                          class="w-full bg-[#171a21] border border-white/10 rounded-xl p-3.5 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all resize-none"></textarea>
+                          class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3.5 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all resize-none"></textarea>
                 <button type="button" id="ghunt-login-btn" onclick="submitGhuntLogin()"
-                        class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#0b0d12] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
+                        class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
                     <i id="ghunt-login-icon" class="fa-solid fa-right-to-bracket"></i>
                     <span id="ghunt-login-label">Authenticate</span>
                 </button>
@@ -309,26 +383,26 @@
 
                 <div class="grid grid-cols-2 gap-3">
                     <input id="tg-api-id" type="text" inputmode="numeric" placeholder="API ID"
-                           class="col-span-1 bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                           class="col-span-1 bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
                     <input id="tg-api-hash" type="text" placeholder="API Hash"
-                           class="col-span-1 bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                           class="col-span-1 bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
                 </div>
                 <input id="tg-phone" type="tel" placeholder="Your phone number, e.g. +33612345678"
-                       class="w-full bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                       class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
 
                 <button type="button" id="tg-send-code-btn" onclick="submitTelegramSendCode()"
-                        class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#0b0d12] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
+                        class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
                     <i id="tg-send-code-icon" class="fa-solid fa-paper-plane"></i>
                     <span id="tg-send-code-label">Send code</span>
                 </button>
 
                 <div id="tg-verify-block" class="hidden space-y-3">
                     <input id="tg-code" type="text" inputmode="numeric" placeholder="Code received on Telegram"
-                           class="w-full bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                           class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
                     <input id="tg-password" type="password" placeholder="2FA password (only if asked)"
-                           class="w-full bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                           class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
                     <button type="button" id="tg-verify-btn" onclick="submitTelegramVerify()"
-                            class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#0b0d12] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
+                            class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
                         <i id="tg-verify-icon" class="fa-solid fa-check"></i>
                         <span id="tg-verify-label">Verify</span>
                     </button>
@@ -349,21 +423,21 @@
                 </p>
 
                 <input id="ig-username" type="text" placeholder="Instagram username"
-                       class="w-full bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                       class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
                 <input id="ig-password" type="password" placeholder="Instagram password"
-                       class="w-full bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                       class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
 
                 <button type="button" id="ig-login-btn" onclick="submitInstagramLogin()"
-                        class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#0b0d12] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
+                        class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
                     <i id="ig-login-icon" class="fa-solid fa-right-to-bracket"></i>
                     <span id="ig-login-label">Log in</span>
                 </button>
 
                 <div id="ig-verify-block" class="hidden space-y-3">
                     <input id="ig-code" type="text" inputmode="numeric" placeholder="Two-factor code"
-                           class="w-full bg-[#171a21] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                           class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
                     <button type="button" id="ig-verify-btn" onclick="submitInstagramVerify()"
-                            class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#0b0d12] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
+                            class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
                         <i id="ig-verify-icon" class="fa-solid fa-check"></i>
                         <span id="ig-verify-label">Verify</span>
                     </button>
@@ -719,7 +793,7 @@
         form.className = 'w-full max-w-md';
         searchIcon.className = 'fa-solid fa-magnifying-glass text-zinc-400 pl-3.5 text-sm';
         input.className = 'flex-1 min-w-0 bg-transparent outline-none placeholder:text-zinc-600 text-zinc-100 text-sm px-2.5 py-2.5';
-        btn.className = 'bg-rose-500 hover:bg-rose-400 active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed text-[#0b0d12] font-semibold rounded-lg flex items-center gap-2 shrink-0 transition-all text-sm px-4 py-2.5';
+        btn.className = 'bg-rose-500 hover:bg-rose-400 active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg flex items-center gap-2 shrink-0 transition-all text-sm px-4 py-2.5';
     }
 
     // Extracts success lines (✓ icon) from the raw stream and only keeps the ones that
@@ -960,7 +1034,7 @@
             ? `<span class="block mt-1 text-center text-[10px] text-zinc-400 truncate max-w-[4.5rem]">${escapeHtml(label)}</span>`
             : '';
         return `<div class="flex flex-col items-center shrink-0">
-            <a href="${src}" target="_blank" rel="noopener noreferrer" class="block w-12 h-12 rounded-full overflow-hidden border border-white/10 bg-[#171a21] hover:border-rose-400/50 transition-colors">
+            <a href="${src}" target="_blank" rel="noopener noreferrer" class="block w-12 h-12 rounded-full overflow-hidden border border-white/10 bg-[#170f12] hover:border-rose-400/50 transition-colors">
                 <img src="${src}" alt="" class="w-full h-full object-cover block" onerror="this.closest('div').style.display='none'">
             </a>
             ${caption}
@@ -1086,7 +1160,7 @@
 
         const headHtml = avatarSrc
             ? `<div class="flex items-start gap-3 mb-1">
-                <a href="${avatarSrc}" target="_blank" rel="noopener noreferrer" class="shrink-0 w-11 h-11 rounded-full overflow-hidden border border-white/10 bg-[#171a21]">
+                <a href="${avatarSrc}" target="_blank" rel="noopener noreferrer" class="shrink-0 w-11 h-11 rounded-full overflow-hidden border border-white/10 bg-[#170f12]">
                     <img src="${avatarSrc}" alt="" class="w-full h-full object-cover" onerror="this.closest('a').style.display='none'">
                 </a>
                 <div class="min-w-0 flex-1 pt-1">${headerRow}</div>
