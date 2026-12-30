@@ -254,6 +254,13 @@
         }
         #type-detected-hint { font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .7; }
 
+        .history-filter-chip:hover { border-color: var(--border-strong); color: var(--text); }
+        .history-filter-active {
+            background: rgba(var(--accent), .16) !important; border-color: rgba(var(--accent), .55) !important; color: rgb(var(--accent)) !important;
+        }
+        .history-item { cursor: pointer; transition: all .15s ease; }
+        .history-item:hover { border-color: var(--border-strong); }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {
                 animation-duration: .01ms !important;
@@ -278,6 +285,10 @@
             </div>
 
             <div class="flex items-center gap-1.5 sm:gap-3">
+                <button type="button" onclick="toggleHistoryDrawer()" title="Search history"
+                        class="w-9 h-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/5 transition-colors">
+                    <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                </button>
                 <button type="button" onclick="toggleGhuntDrawer()" title="Credentials (GHunt / Telegram / Instagram)"
                         class="w-9 h-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/5 transition-colors">
                     <i class="fa-solid fa-key text-sm"></i>
@@ -340,6 +351,10 @@
 
             <!-- Export -->
             <div id="export-bar" class="hidden mb-6 flex justify-end gap-2">
+                <button type="button" id="save-scan-btn" onclick="toggleSaveCurrentScan()" title="Save this search and its results"
+                        class="bg-[#0f0a0c] border border-white/10 hover:border-amber-400/40 text-zinc-400 hover:text-amber-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
+                    <i id="save-scan-icon" class="fa-regular fa-star"></i> <span id="save-scan-label">Save</span>
+                </button>
                 <button type="button" onclick="exportMarkdown()" title="Export as Markdown"
                         class="bg-[#0f0a0c] border border-white/10 hover:border-rose-400/40 text-zinc-400 hover:text-rose-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
                     <i class="fa-brands fa-markdown"></i> Markdown
@@ -368,6 +383,27 @@
                 <div id="slot-hudson" class="mt-8"></div>
             </main>
         </div>
+    </div>
+
+    <!-- ===== HISTORY DRAWER ===== -->
+    <div id="history-overlay" onclick="toggleHistoryDrawer()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"></div>
+    <div id="history-drawer" class="fixed top-0 right-0 h-full w-full sm:w-[26rem] bg-[#170f12] border-l border-white/10 z-50 translate-x-full transition-transform duration-300 ease-out flex flex-col shadow-2xl">
+        <div class="flex items-center justify-between px-6 py-5 border-b border-white/10 shrink-0">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-clock-rotate-left text-rose-400 text-sm"></i>
+                <span class="text-[15px] text-zinc-100 font-semibold">History</span>
+            </div>
+            <button type="button" onclick="toggleHistoryDrawer()" title="Close" class="w-9 h-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/5 transition-colors">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div class="flex items-center gap-2 px-6 py-3 border-b border-white/10 shrink-0">
+            <button type="button" data-filter="all" onclick="setHistoryFilter('all')"
+                    class="history-filter-chip history-filter-active text-[11px] uppercase tracking-wide font-semibold px-3 py-1.5 rounded-full border border-white/10 text-zinc-300 transition-colors">All</button>
+            <button type="button" data-filter="saved" onclick="setHistoryFilter('saved')"
+                    class="history-filter-chip text-[11px] uppercase tracking-wide font-semibold px-3 py-1.5 rounded-full border border-white/10 text-zinc-400 transition-colors">Saved</button>
+        </div>
+        <div id="history-list" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
     </div>
 
     <!-- ===== GHUNT AUTH DRAWER ===== -->
@@ -548,6 +584,162 @@
             drawer.classList.remove('translate-x-full');
             overlay.classList.remove('hidden');
         }
+    }
+
+    // --- Search history: every completed scan is recorded server-side
+    // (see /history* in app.py) - this drawer lists them, lets a past one be
+    // reopened without re-scanning, starred as "saved", or deleted. ---
+    let currentScanId = null;
+    let historyFilter = 'all';
+
+    function toggleHistoryDrawer() {
+        const drawer = document.getElementById('history-drawer');
+        const overlay = document.getElementById('history-overlay');
+        const isOpen = !drawer.classList.contains('translate-x-full');
+        if (isOpen) {
+            drawer.classList.add('translate-x-full');
+            overlay.classList.add('hidden');
+        } else {
+            drawer.classList.remove('translate-x-full');
+            overlay.classList.remove('hidden');
+            loadHistoryList();
+        }
+    }
+
+    function setHistoryFilter(filter) {
+        historyFilter = filter;
+        document.querySelectorAll('.history-filter-chip').forEach(el => {
+            el.classList.toggle('history-filter-active', el.dataset.filter === filter);
+        });
+        loadHistoryList();
+    }
+
+    function relativeTime(isoString) {
+        const diffSec = Math.round((Date.now() - new Date(isoString).getTime()) / 1000);
+        if (diffSec < 60) return 'just now';
+        const min = Math.round(diffSec / 60);
+        if (min < 60) return `${min}m ago`;
+        const hr = Math.round(min / 60);
+        if (hr < 24) return `${hr}h ago`;
+        const day = Math.round(hr / 24);
+        if (day < 30) return `${day}d ago`;
+        return new Date(isoString).toLocaleDateString();
+    }
+
+    async function loadHistoryList() {
+        const list = document.getElementById('history-list');
+        list.innerHTML = `<p class="text-center text-[13px] text-zinc-500 py-8">Loading…</p>`;
+        try {
+            const response = await fetch(`/history${historyFilter === 'saved' ? '?saved=1' : ''}`);
+            const data = await response.json();
+            renderHistoryList(data.scans || []);
+        } catch (e) {
+            list.innerHTML = `<p class="text-center text-[13px] text-zinc-500 py-8">Failed to load history.</p>`;
+        }
+    }
+
+    function renderHistoryList(scans) {
+        const list = document.getElementById('history-list');
+        if (!scans.length) {
+            list.innerHTML = `<p class="text-center text-[13px] text-zinc-500 py-8">${historyFilter === 'saved' ? 'No saved searches yet.' : 'No searches yet.'}</p>`;
+            return;
+        }
+        list.innerHTML = scans.map(s => {
+            const type = s.target_type || detectTypeClientSide(s.target);
+            const icon = TYPE_ICONS[type] || 'fa-user';
+            return `
+            <div class="history-item card-flat p-3.5 flex items-center gap-3" onclick="loadHistoryEntry(${s.id})">
+                <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+                    <i class="fa-solid ${icon} text-zinc-400 text-xs"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-[13px] text-zinc-100 font-medium truncate">${escapeHtml(s.label || s.target)}</p>
+                    <p class="text-[11px] text-zinc-500 mono">${relativeTime(s.created_at)}</p>
+                </div>
+                <button type="button" title="${s.saved ? 'Unsave' : 'Save'}" onclick="event.stopPropagation(); toggleSaveHistoryEntry(${s.id}, ${s.saved ? 'true' : 'false'})"
+                        class="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-amber-400 hover:bg-white/5 transition-colors shrink-0">
+                    <i class="fa-${s.saved ? 'solid' : 'regular'} fa-star text-xs ${s.saved ? 'text-amber-400' : ''}"></i>
+                </button>
+                <button type="button" title="Delete" onclick="event.stopPropagation(); deleteHistoryEntry(${s.id})"
+                        class="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-red-400 hover:bg-white/5 transition-colors shrink-0">
+                    <i class="fa-solid fa-trash text-xs"></i>
+                </button>
+            </div>`;
+        }).join('');
+    }
+
+    async function toggleSaveHistoryEntry(id, currentlySaved) {
+        try {
+            await fetch(`/history/${id}/save`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ saved: !currentlySaved }),
+            });
+            if (id === currentScanId) updateSaveButton(!currentlySaved);
+            loadHistoryList();
+        } catch (e) { /* best-effort */ }
+    }
+
+    async function deleteHistoryEntry(id) {
+        try {
+            await fetch(`/history/${id}`, { method: 'DELETE' });
+            loadHistoryList();
+        } catch (e) { /* best-effort */ }
+    }
+
+    async function loadHistoryEntry(id) {
+        try {
+            const response = await fetch(`/history/${id}`);
+            if (!response.ok) throw new Error('Not found');
+            const scan = await response.json();
+
+            toggleHistoryDrawer();
+            enterCompactMode();
+            document.getElementById('dashboard').classList.remove('hidden');
+            resetRenderState();
+            createStatTiles();
+
+            document.getElementById('target').value = scan.target;
+            currentScanId = scan.id;
+            updateSaveButton(!!scan.saved);
+
+            const resolvedType = scan.target_type || detectTypeClientSide(scan.target);
+            const typeIcon = TYPE_ICONS[resolvedType] || 'fa-user';
+            document.getElementById('target-summary').innerHTML = `
+                <div class="flex items-center gap-2 mb-1.5">
+                    <i class="fa-solid ${typeIcon} text-rose-400 text-xs"></i>
+                    <span class="mono text-[10px] uppercase tracking-wider text-zinc-400">Target</span>
+                </div>
+                <p class="text-[15px] text-zinc-100 break-all font-medium">${escapeHtml(scan.target)}</p>`;
+
+            renderResults(scan.target, scan.raw_logs || '', true);
+        } catch (e) {
+            alert('Could not load this search.');
+        }
+    }
+
+    function updateSaveButton(saved) {
+        const icon = document.getElementById('save-scan-icon');
+        const label = document.getElementById('save-scan-label');
+        const btn = document.getElementById('save-scan-btn');
+        if (!icon || !label || !btn) return;
+        icon.className = saved ? 'fa-solid fa-star text-amber-400' : 'fa-regular fa-star';
+        label.textContent = saved ? 'Saved' : 'Save';
+        btn.classList.toggle('border-amber-400/40', saved);
+    }
+
+    async function toggleSaveCurrentScan() {
+        if (!currentScanId) return;
+        const icon = document.getElementById('save-scan-icon');
+        const nowSaved = icon.classList.contains('fa-regular');
+        try {
+            await fetch(`/history/${currentScanId}/save`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ saved: nowSaved }),
+            });
+            updateSaveButton(nowSaved);
+        } catch (e) { /* best-effort */ }
     }
 
     async function submitGhuntLogin() {
@@ -2003,6 +2195,8 @@
         exportBar.classList.add('hidden');
         lastScanTarget = '';
         lastScanLogs = '';
+        currentScanId = null;
+        updateSaveButton(false);
         resetRenderState();
         createStatTiles();
 
@@ -2034,6 +2228,7 @@
             try {
                 const data = JSON.parse(event.data);
                 renderResults(target, data.raw_logs || '', true);
+                currentScanId = data.scan_id || null;
             } catch (e) { /* keep whatever was last rendered */ }
             es.close();
             setStatus(false);
@@ -2042,7 +2237,11 @@
 
         es.addEventListener('scan_error', (event) => {
             let message = 'Scan failed.';
-            try { message = JSON.parse(event.data).error || message; } catch (e) { /* keep default message */ }
+            try {
+                const data = JSON.parse(event.data);
+                message = data.error || message;
+                currentScanId = data.scan_id || null;
+            } catch (e) { /* keep default message */ }
             es.close();
             setStatus(false);
             lastScanTarget = '';

@@ -12,10 +12,12 @@ from flask import Flask, render_template, request, jsonify, Response
 
 from main import EpeiosPro
 from core.config import detect_target_type
+from core import history
 
 VALID_TARGET_TYPES = {"phone", "email", "ip", "domain", "username"}
 
 app = Flask(__name__)
+history.init_db()
 
 # Pending Telegram logins, keyed by a one-time token: token -> {api_id, api_hash, phone, phone_code_hash}
 _telegram_login_sessions = {}
@@ -296,8 +298,12 @@ def start_investigation():
     finally:
         sys.stdout = sys.__stdout__
 
+    raw_logs = clean_ansi(output_capture.getvalue())
+    scan_id = history.record_scan(target, forced_type, raw_logs)
+
     return jsonify({
-        "raw_logs": clean_ansi(output_capture.getvalue())
+        "raw_logs": raw_logs,
+        "scan_id": scan_id,
     })
 
 @app.route('/scan-stream')
@@ -359,16 +365,52 @@ def scan_stream():
                 buffer += more
             yield f"data: {json.dumps({'raw_logs': clean_ansi(buffer)})}\n\n"
 
+        final_logs = clean_ansi(buffer)
+        scan_id = history.record_scan(target, forced_type, final_logs)
+
         if 'error' in error_holder:
-            yield f"event: scan_error\ndata: {json.dumps({'error': error_holder['error']})}\n\n"
+            yield f"event: scan_error\ndata: {json.dumps({'error': error_holder['error'], 'scan_id': scan_id})}\n\n"
         else:
-            yield f"event: done\ndata: {json.dumps({'raw_logs': clean_ansi(buffer)})}\n\n"
+            yield f"event: done\ndata: {json.dumps({'raw_logs': final_logs, 'scan_id': scan_id})}\n\n"
 
     return Response(generate(), mimetype='text/event-stream', headers={
         'Cache-Control': 'no-cache',
         'X-Accel-Buffering': 'no',
         'Connection': 'keep-alive',
     })
+
+@app.route('/history')
+def history_list():
+    """Every past scan (not just saved ones) - the UI's History drawer."""
+    saved_only = request.args.get('saved') == '1'
+    return jsonify({"scans": history.list_scans(saved_only=saved_only)})
+
+@app.route('/history/<int:scan_id>')
+def history_get(scan_id):
+    """Full raw_logs for one past scan, re-rendered client-side the same
+    way a live scan's stream is - no re-scanning needed to revisit it."""
+    scan = history.get_scan(scan_id)
+    if not scan:
+        return jsonify({"error": "Not found."}), 404
+    return jsonify(scan)
+
+@app.route('/history/<int:scan_id>/save', methods=['POST'])
+def history_save(scan_id):
+    """Flip (or set) the "saved" flag on a past scan, optionally attaching
+    a short label - every scan is already kept regardless, this just pins
+    the ones worth keeping track of."""
+    payload = request.get_json(silent=True) or {}
+    saved = payload.get('saved', True)
+    label = payload.get('label')
+    if not history.set_saved(scan_id, bool(saved), label=label):
+        return jsonify({"error": "Not found."}), 404
+    return jsonify({"success": True})
+
+@app.route('/history/<int:scan_id>', methods=['DELETE'])
+def history_delete(scan_id):
+    if not history.delete_scan(scan_id):
+        return jsonify({"error": "Not found."}), 404
+    return jsonify({"success": True})
 
 if __name__ == '__main__':
     debug_mode = os.getenv("FLASK_DEBUG", "0") == "1"
