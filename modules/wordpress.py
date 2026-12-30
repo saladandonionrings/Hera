@@ -27,10 +27,15 @@ class WordPressEmailScanner:
 
                 username = data.get("preferredUsername")
                 display_name = data.get("displayName")
-                
+
                 console.info("WordPress username", f"@{username}")
                 console.info("Display name", display_name)
                 console.info("URL", url)
+
+                photos = data.get("photos") or []
+                avatar = (photos[0].get("value") if photos else None) or data.get("thumbnailUrl")
+                if avatar:
+                    console.info("Avatar", avatar)
                 
                 if data.get("aboutMe"):
                     console.info("Bio", data.get("aboutMe").strip())
