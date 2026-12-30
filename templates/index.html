@@ -1328,8 +1328,15 @@
             // extraction above - "Username" ends in "name" too and would
             // otherwise flood this aggregate with the searched username
             // itself, once per bucket-split card.
-            if (/(?:^|\s)name$/i.test(trimmedKey) && !/^(none|private|unknown)$/i.test(trimmedValue)) {
-                names.add(trimmedValue);
+            if (/(?:^|\s)name$/i.test(trimmedKey)) {
+                // Scraped og:title-derived names often carry a "<name> on
+                // <Site>" SEO suffix (e.g. Snapchat's "mc fefe on Snapchat")
+                // - strip it so that collapses into the same chip as the
+                // bare name found elsewhere, instead of listing both.
+                const cleanName = trimmedValue.replace(/\s+on\s+.+$/i, '').trim();
+                if (cleanName && !/^(none|private|unknown|google account data)$/i.test(cleanName)) {
+                    names.add(cleanName);
+                }
             } else if (/^(location|region)$/i.test(trimmedKey) && !/^unknown$/i.test(trimmedValue)) {
                 locations.add(trimmedValue);
             } else if (/^email$/i.test(trimmedKey) && trimmedValue.includes('@')) {
@@ -1860,6 +1867,10 @@
         let breachCount = logs.includes("HUDSON ROCK") ? logs.split(/Machine #\d+/).length - 1 : 0;
         if (!renderedKeys.hudson && logs.includes("HUDSON ROCK")) {
             const machines = logs.split(/Machine #\d+/).slice(1);
+            // The overview (free-text warning + aggregate impact across all
+            // infections) lives before the first "Machine #" split.
+            const overviewText = logs.split(/Machine #\d+/)[0] || "";
+            const totalImpact = overviewText.match(/Total Impact\s*:\s+([^\n]+)/)?.[1];
             let html = `<div class="reveal-in scroll-mt-24">
                 <div class="flex items-center gap-3.5 mb-4 px-1">
                     <div class="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 bg-red-500/10 border-red-500/25 text-red-400">
@@ -1867,15 +1878,18 @@
                     </div>
                     <div>
                         <h3 class="text-[15px] font-semibold text-red-400 tracking-tight">Stealer logs</h3>
-                        <p class="mono text-xs text-zinc-400 mt-0.5">${machines.length} infected machine${machines.length > 1 ? 's' : ''}</p>
+                        <p class="mono text-xs text-zinc-400 mt-0.5">${machines.length} infected machine${machines.length > 1 ? 's' : ''}${totalImpact ? ` · ${escapeHtml(totalImpact)} total` : ''}</p>
                     </div>
                 </div>
                 <div class="space-y-3">`;
             machines.forEach((m, i) => {
+                const compName = m.match(/Computer Name\s*:\s+([^\n]+)/)?.[1] || "Unknown";
+                const family = m.match(/Stealer Family\s*:\s+([^\n]+)/)?.[1] || "Unknown";
                 const sys = m.match(/System\s+:\s+([^\n]+)/)?.[1] || "N/A";
                 const ip = m.match(/IP:\s+([^\n]+)/)?.[1] || "N/A";
                 const date = m.match(/Infected\s+:\s+([^\n]+)/)?.[1] || "N/A";
                 const impact = m.match(/Impact\s+:\s+([^\n]+)/)?.[1] || "N/A";
+                const path = m.match(/Path\s+:\s+([^\n]+)/)?.[1];
                 const logins = m.match(/Logins\s+:\s+([^\n]+)/)?.[1] || "None";
                 const pwds = m.match(/Passwords\s+:\s+([^\n]+)/)?.[1] || "None";
 
@@ -1884,12 +1898,15 @@
                         <div class="absolute top-0 right-0 bg-red-500/10 px-3 py-1.5 rounded-bl-xl rounded-tr-2xl text-red-400 mono text-[10px] font-bold tracking-wide">INFECTION #0${i+1}</div>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-1">
                             <div class="text-[13px] space-y-2.5">
+                                <p><span class="mono text-zinc-400 uppercase font-bold block text-[10px] mb-1">Computer name</span> <span class="text-zinc-200">${escapeHtml(compName)}</span></p>
+                                <p><span class="mono text-zinc-400 uppercase font-bold block text-[10px] mb-1">Stealer family</span> <span class="text-red-400">${escapeHtml(family)}</span></p>
                                 <p><span class="mono text-zinc-400 uppercase font-bold block text-[10px] mb-1">System</span> <span class="text-zinc-200">${escapeHtml(sys)}</span></p>
                                 <p><span class="mono text-zinc-400 uppercase font-bold block text-[10px] mb-1">IP address</span> <span class="text-red-400 mono">${escapeHtml(ip)}</span></p>
                             </div>
                             <div class="text-[13px] space-y-2.5">
                                 <p><span class="mono text-zinc-400 uppercase font-bold block text-[10px] mb-1">Date</span> <span class="text-zinc-200">${escapeHtml(date)}</span></p>
                                 <p><span class="mono text-zinc-400 uppercase font-bold block text-[10px] mb-1">Impact</span> <span class="text-orange-400">${escapeHtml(impact)}</span></p>
+                                ${path ? `<p><span class="mono text-zinc-400 uppercase font-bold block text-[10px] mb-1">Malware path</span> <span class="text-zinc-200 break-all">${escapeHtml(path)}</span></p>` : ''}
                             </div>
                             <div class="bg-black/40 p-3.5 rounded-xl border border-white/5 mono text-[11px]">
                                 <p class="text-emerald-400 mb-1 font-bold">LOGINS</p><p class="text-zinc-400 break-all mb-3">${escapeHtml(logins)}</p>

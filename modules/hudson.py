@@ -31,6 +31,14 @@ class HudsonRockScanner:
 
             console.module_header("HUDSON ROCK - STEALER LOGS")
             print(f" {console.RED}{console.BOLD}‼ {console.RESET} : {len(stealers_list)} Infections found for {target}")
+
+            message = data.get('message')
+            if message:
+                print(f" {console.YELLOW}{message}{console.RESET}")
+
+            total_corp = data.get('total_corporate_services', 0)
+            total_user = data.get('total_user_services', 0)
+            print(f" {console.RED}{console.BOLD}📊 Total Impact{console.RESET}: {console.RED}{total_corp} Corp {console.RESET}/ {console.RED}{total_user} User services (all infections)")
             sys.stdout.flush()
 
             for i, log in enumerate(stealers_list, 1):
@@ -39,23 +47,25 @@ class HudsonRockScanner:
                 os_sys = log.get('operating_system', 'Unknown')
                 ip = log.get('ip', 'Unknown')
                 path = log.get('malware_path', 'Not Found')
-                
+                family = log.get('stealer_family', 'Unknown')
+
                 av_list = log.get('antiviruses', [])
                 avs = ", ".join(av_list) if av_list else "None detected"
 
                 # Bloc principal en CYAN
                 print(f"\n {console.CYAN}┌── Machine {console.BOLD}#{i}{console.RESET} {console.CYAN}" + "─" * 40)
-                print(f" {console.CYAN}│ {console.RESET}💻 {console.BOLD}ID       {console.RESET}: {console.YELLOW}{comp_name}")
+                print(f" {console.CYAN}│ {console.RESET}💻 {console.BOLD}Computer Name{console.RESET}: {console.YELLOW}{comp_name}")
+                print(f" {console.CYAN}│ {console.RESET}🦠 {console.BOLD}Stealer Family{console.RESET}: {console.RED}{family}")
                 print(f" {console.CYAN}│ {console.RESET}🖥️  {console.BOLD}System   {console.RESET}: {os_sys} (AV: {avs})")
                 print(f" {console.CYAN}│ {console.RESET}🌍 {console.BOLD}Network  {console.RESET}: IP: {console.CYAN}{ip}")
                 print(f" {console.CYAN}│ {console.RESET}📅 {console.BOLD}Infected {console.RESET}: {date}")
-                
+
                 if path and path != "Not Found":
                     print(f" {console.CYAN}│ {console.RESET}🛡️  {console.BOLD}Path     {console.RESET}: {console.RED}{path}")
 
                 pwds = log.get('top_passwords', [])
                 logins = log.get('top_logins', [])
-                
+
                 if logins:
                     l_str = " | ".join([str(l) for l in logins if l][:3])
                     print(f" {console.CYAN}│ {console.RESET}👤 {console.BOLD}Logins   {console.RESET}: {l_str}...")
@@ -67,7 +77,7 @@ class HudsonRockScanner:
                 corp = log.get('total_corporate_services', 0)
                 user = log.get('total_user_services', 0)
                 print(f" {console.CYAN}│ {console.RESET}📊 {console.BOLD}Impact   {console.RESET}: {console.RED}{corp} Corp {console.RESET}/ {console.RED}{user} User services")
-                
+
                 print(f" {console.CYAN}└" + "─" * 53 + f"{console.RESET}")
                 sys.stdout.flush()
 
