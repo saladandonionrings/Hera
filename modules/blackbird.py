@@ -392,6 +392,53 @@ class BlackbirdScanner:
 
         return True, meta
 
+    def check_lastfm(self):
+        """Last.fm profile existence + stats, scraped from the page's own
+        markup - unlike BeatStars/Dailymotion/PayPal.me there's no JSON API
+        here, just server-rendered HTML. No confirmed not-found capture yet,
+        so a plain non-200 status is used as the signal for now."""
+        try:
+            res = requests.get(
+                f"https://www.last.fm/user/{self.username}",
+                headers={"User-Agent": self.headers["User-Agent"]},
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            name_match = re.search(r'<h1 class="header-title">\s*<a\s+href="/user/[^"]+".*?>([^<]+)</a>', res.text, re.DOTALL)
+            if not name_match:
+                return False, {}
+        except Exception:
+            return False, {}
+
+        meta = {}
+
+        avatar_match = re.search(r'<img\s+src="([^"]+)"\s+alt="Avatar for', res.text)
+        if avatar_match:
+            meta["avatar"] = avatar_match.group(1)
+
+        display_match = re.search(r'header-title-display-name">([^<]+?)\s*</span>', res.text)
+        meta["name"] = display_match.group(1).strip() if display_match else name_match.group(1).strip()
+
+        joined_match = re.search(r'scrobbling since ([^<]+?)\s*</span>', res.text)
+        if joined_match:
+            meta["joined"] = joined_match.group(1).strip()
+
+        stats = re.findall(r'header-metadata-title">\s*([A-Za-z ]+?)\s*</h4>.*?<p[^>]*>\s*([\d,]+)</p>', res.text, re.DOTALL)
+        track_match = re.search(r'class="featured-item-name"[^>]*>([^<]+)</a>', res.text, re.DOTALL)
+        artist_match = re.search(r'class="featured-item-artist"[^>]*>([^<]+)</a>', res.text, re.DOTALL)
+
+        stats_parts = [f"{label.strip()}: {count}" for label, count in stats]
+        if track_match:
+            top_track = track_match.group(1).strip()
+            if artist_match:
+                top_track += f" ({artist_match.group(1).strip()})"
+            stats_parts.append(f"Top track: {top_track}")
+        if stats_parts:
+            meta["stats"] = " / ".join(stats_parts)
+
+        return True, meta
+
     def check_dailymotion(self):
         """Dailymotion existence via its own api.dailymotion.com/user/ API -
         the profile page itself is a client-rendered SPA shell, so a
@@ -637,6 +684,9 @@ class BlackbirdScanner:
             # since a missing permalink's error is {"status":false,
             # "data":{"code":404,...}}.
             ("BeatStars", f"https://www.beatstars.com/{self.username}", "beatstars_check", None),
+            # Last.fm's profile page is plain server-rendered markup (no
+            # JSON API like BeatStars/Dailymotion) - scraped directly.
+            ("Last.fm", f"https://www.last.fm/user/{self.username}", "lastfm_check", None),
         ]
 
         found_any = False
@@ -759,6 +809,16 @@ class BlackbirdScanner:
 
                 if check_type == "paypalme_check":
                     is_found, meta = self.check_paypalme()
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "lastfm_check":
+                    is_found, meta = self.check_lastfm()
                     if is_found:
                         console.success(site, url)
                         found_any = True
