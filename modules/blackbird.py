@@ -1,4 +1,5 @@
 import html
+import json
 import os
 import re
 import requests
@@ -266,6 +267,84 @@ class BlackbirdScanner:
 
         return True, meta
 
+    def check_beatstars(self):
+        """BeatStars existence + profile info via its own
+        main.v2.beatstars.com/musician API - a missing permalink comes back
+        as a JSON error body (code 404, "Musician not found!") rather than
+        an HTTP 404, so the response has to be parsed either way; once
+        we're parsing JSON anyway, pull every field it hands back instead
+        of just existence."""
+        try:
+            res = requests.get(
+                "https://main.v2.beatstars.com/musician",
+                params={
+                    "permalink": self.username,
+                    "fields": "profile,user_contents,stats,bulk_deals,social_networks",
+                },
+                headers={
+                    "accept": "application/json, text/plain, */*",
+                    "user-agent": self.headers["User-Agent"],
+                    "app": "WEB_MARKETPLACE",
+                },
+                timeout=10,
+            )
+            data = res.json()
+            if not data.get("status"):
+                return False, {}
+            payload = (data.get("response") or {}).get("data") or {}
+        except Exception:
+            return False, {}
+
+        profile = payload.get("profile") or {}
+        meta = {}
+
+        # avatar is an object with several resized variants, not a bare
+        # URL - "original" is the highest resolution one available.
+        avatar = profile.get("avatar") or {}
+        avatar_url = avatar.get("original") or avatar.get("default") or avatar.get("thumb")
+        if avatar_url:
+            meta["avatar"] = avatar_url
+
+        full_name = " ".join(filter(None, [profile.get("first_name"), profile.get("last_name")])).strip()
+        meta["name"] = full_name or profile.get("display_name") or self.username
+
+        bio = (profile.get("biography") or "").strip()
+        # Linked outside accounts (Instagram, YouTube, etc.) are some of
+        # the most useful OSINT data this API returns - there's no
+        # dedicated meta field for them, so fold them into the bio text.
+        social_links = payload.get("social_networks") or []
+        if social_links:
+            links_text = ", ".join(f"{s.get('text', '?')}: {s.get('uri', '')}" for s in social_links if s.get("uri"))
+            if links_text:
+                bio = f"{bio} | Social: {links_text}" if bio else f"Social: {links_text}"
+        if bio:
+            meta["bio"] = bio
+
+        if profile.get("location"):
+            meta["location"] = profile["location"]
+
+        stats_parts = []
+        stats = payload.get("stats") or {}
+        for label in ("followers", "following", "plays"):
+            if stats.get(label) is not None:
+                stats_parts.append(f"{stats[label]} {label}")
+
+        contents = payload.get("user_contents") or {}
+        for label in ("tracks", "albums", "soundkits", "services", "videos", "photos", "playlists"):
+            if contents.get(label):
+                stats_parts.append(f"{contents[label]} {label}")
+
+        if profile.get("user_type"):
+            stats_parts.append(profile["user_type"])
+        if profile.get("subscription_type") and profile["subscription_type"] != "NONE":
+            stats_parts.append(f"{profile['subscription_type']} subscriber")
+        stats_parts.append("Verified" if profile.get("verified") else "Not verified")
+
+        if stats_parts:
+            meta["stats"] = " / ".join(stats_parts)
+
+        return True, meta
+
     def check_letterboxd(self):
         """Letterboxd existence + profile info, parsed from the profile
         page's own markup instead of the generic extract_profile_meta -
@@ -461,6 +540,19 @@ class BlackbirdScanner:
             # own id link (href="/profil/<user>" class="id") in the page's
             # <h1>, which a redirect target won't happen to contain.
             ("Geneanet", f"https://www.geneanet.org/profil/{self.username}", "text_present", f'href="/profil/{self.username}" class="id"'),
+
+            # --- payments ---
+            # A real cashtag returns 200, a missing one a plain 404 - no
+            # soft-404 to work around here.
+            ("Cash App", f"https://cash.app/${self.username}", "status", 200),
+
+            # --- music ---
+            # Via BeatStars' own musician API (see check_beatstars) rather
+            # than the public profile page - existence is read from the
+            # JSON body's own {"status":...} field, not the HTTP status,
+            # since a missing permalink's error is {"status":false,
+            # "data":{"code":404,...}}.
+            ("BeatStars", f"https://www.beatstars.com/{self.username}", "beatstars_check", None),
         ]
 
         found_any = False
@@ -540,6 +632,16 @@ class BlackbirdScanner:
 
                 if check_type == "bandlab_check":
                     is_found, meta = self.check_bandlab()
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "beatstars_check":
+                    is_found, meta = self.check_beatstars()
                     if is_found:
                         console.success(site, url)
                         found_any = True
@@ -684,6 +786,23 @@ class BlackbirdScanner:
                         surname_matches = re.findall(r'<a\s+target="_blank"\s+class="tc\d(?:\s+tw)?\s+ts\d">([^<]+)</a>', res.text)
                         if surname_matches:
                             meta["bio"] = "Noms fréquents: " + ", ".join(html.unescape(s).strip() for s in surname_matches[:8])
+                    elif site == "Cash App":
+                        # No og:/twitter: meta tags either - the profile
+                        # (display name, verification, country) is in a
+                        # `var profile = {...};` JS literal instead. There's
+                        # no real photo, just an initial+color placeholder,
+                        # so that's surfaced as text rather than as "avatar".
+                        meta = {}
+                        profile_match = re.search(r"var profile = (\{.*?\});", res.text, re.DOTALL)
+                        if profile_match:
+                            try:
+                                data = json.loads(profile_match.group(1))
+                            except Exception:
+                                data = {}
+                            if data.get("display_name"):
+                                meta["name"] = data["display_name"]
+                            verified = "Verified" if data.get("is_verified_account") else "Not verified"
+                            meta["stats"] = " · ".join(filter(None, [data.get("formatted_cashtag"), verified, data.get("country_code")]))
                     else:
                         meta = extract_profile_meta(res.text)
 
