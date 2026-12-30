@@ -345,6 +345,100 @@ class BlackbirdScanner:
 
         return True, meta
 
+    def check_paypalme(self):
+        """PayPal.me existence + profile info straight from the page's own
+        <script id="client-data"> JSON blob - it server-renders the
+        recipient's name, photo and account type into
+        recipientSlugDetails.slugDetails for any slug it recognizes, so
+        that's read directly instead of scraping the rendered page."""
+        try:
+            res = requests.get(
+                f"https://www.paypal.com/paypalme/{self.username}",
+                headers={"User-Agent": self.headers["User-Agent"]},
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            match = re.search(r'<script type="application/json" id="client-data">(.*?)</script>', res.text, re.DOTALL)
+            if not match:
+                return False, {}
+            data = json.loads(match.group(1))
+            slug_details = ((data.get("recipientSlugDetails") or {}).get("slugDetails")) or {}
+            if not slug_details.get("paypalmeSlugName"):
+                return False, {}
+        except Exception:
+            return False, {}
+
+        user_info = slug_details.get("userInfo") or {}
+        meta = {}
+
+        avatar = user_info.get("profilePhotoUrl")
+        if avatar:
+            meta["avatar"] = avatar
+
+        full_name = " ".join(filter(None, [user_info.get("givenName"), user_info.get("familyName")])).strip()
+        meta["name"] = user_info.get("displayName") or full_name or self.username
+
+        personalization = slug_details.get("personalizationSettings") or {}
+        if personalization.get("description"):
+            meta["bio"] = personalization["description"]
+
+        stats_parts = []
+        stats_parts.append("Business" if slug_details.get("intent") == "PURCHASE" else "Personal")
+        stats_parts.append("Active" if slug_details.get("isProfileStatusActive") else "Inactive")
+        if user_info.get("primaryCurrencyCode"):
+            stats_parts.append(user_info["primaryCurrencyCode"])
+        meta["stats"] = " / ".join(stats_parts)
+
+        return True, meta
+
+    def check_lastfm(self):
+        """Last.fm profile existence + stats, scraped from the page's own
+        markup - unlike BeatStars/Dailymotion/PayPal.me there's no JSON API
+        here, just server-rendered HTML. No confirmed not-found capture yet,
+        so a plain non-200 status is used as the signal for now."""
+        try:
+            res = requests.get(
+                f"https://www.last.fm/user/{self.username}",
+                headers={"User-Agent": self.headers["User-Agent"]},
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            name_match = re.search(r'<h1 class="header-title">\s*<a\s+href="/user/[^"]+".*?>([^<]+)</a>', res.text, re.DOTALL)
+            if not name_match:
+                return False, {}
+        except Exception:
+            return False, {}
+
+        meta = {}
+
+        avatar_match = re.search(r'<img\s+src="([^"]+)"\s+alt="Avatar for', res.text)
+        if avatar_match:
+            meta["avatar"] = avatar_match.group(1)
+
+        display_match = re.search(r'header-title-display-name">([^<]+?)\s*</span>', res.text)
+        meta["name"] = display_match.group(1).strip() if display_match else name_match.group(1).strip()
+
+        joined_match = re.search(r'scrobbling since ([^<]+?)\s*</span>', res.text)
+        if joined_match:
+            meta["joined"] = joined_match.group(1).strip()
+
+        stats = re.findall(r'header-metadata-title">\s*([A-Za-z ]+?)\s*</h4>.*?<p[^>]*>\s*([\d,]+)</p>', res.text, re.DOTALL)
+        track_match = re.search(r'class="featured-item-name"[^>]*>([^<]+)</a>', res.text, re.DOTALL)
+        artist_match = re.search(r'class="featured-item-artist"[^>]*>([^<]+)</a>', res.text, re.DOTALL)
+
+        stats_parts = [f"{label.strip()}: {count}" for label, count in stats]
+        if track_match:
+            top_track = track_match.group(1).strip()
+            if artist_match:
+                top_track += f" ({artist_match.group(1).strip()})"
+            stats_parts.append(f"Top track: {top_track}")
+        if stats_parts:
+            meta["stats"] = " / ".join(stats_parts)
+
+        return True, meta
+
     def check_dailymotion(self):
         """Dailymotion existence via its own api.dailymotion.com/user/ API -
         the profile page itself is a client-rendered SPA shell, so a
@@ -455,7 +549,7 @@ class BlackbirdScanner:
             # module, called separately) is the sole source for it, hitting
             # instagram.com's own API instead of a third-party proxy.
             ("X (Twitter)", f"https://x.com/{self.username}", "x_check", None),
-            ("Snapchat", f"https://www.snapchat.com/add/{self.username}", "text_present", "og:title"),
+            ("Snapchat", f"https://www.snapchat.com/@{self.username}", "snapchat_check", None),
             # TikTok is not checked here either - TikTokScanner (deep
             # analysis module) is the sole source for it.
             ("Telegram", f"https://t.me/{self.username}", "text_present", "tgme_page_extra"),
@@ -578,6 +672,11 @@ class BlackbirdScanner:
             # soft-404 to work around here.
             ("Cash App", f"https://cash.app/${self.username}", "status", 200),
 
+            # PayPal.me server-renders the recipient's name/photo into a
+            # <script id="client-data"> JSON blob (recipientSlugDetails) -
+            # that's read directly instead of scraping the rendered page.
+            ("PayPal.me", f"https://www.paypal.com/paypalme/{self.username}", "paypalme_check", None),
+
             # --- music ---
             # Via BeatStars' own musician API (see check_beatstars) rather
             # than the public profile page - existence is read from the
@@ -585,6 +684,9 @@ class BlackbirdScanner:
             # since a missing permalink's error is {"status":false,
             # "data":{"code":404,...}}.
             ("BeatStars", f"https://www.beatstars.com/{self.username}", "beatstars_check", None),
+            # Last.fm's profile page is plain server-rendered markup (no
+            # JSON API like BeatStars/Dailymotion) - scraped directly.
+            ("Last.fm", f"https://www.last.fm/user/{self.username}", "lastfm_check", None),
         ]
 
         found_any = False
@@ -618,6 +720,29 @@ class BlackbirdScanner:
                     if is_found:
                         console.success(site, url)
                         found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "snapchat_check":
+                    is_found = False
+                    try:
+                        snap_res = session.get(url, headers=self.headers, timeout=10)
+                        # Snapchat renders the same generic app shell (og:title
+                        # etc. always present) whether the profile exists or
+                        # not - the only reliable not-found signal is Next.js's
+                        # own error digest, which is absent on a real profile.
+                        is_found = (
+                            snap_res.status_code == 200
+                            and '"NEXT_HTTP_ERROR_FALLBACK;404"' not in snap_res.text
+                        )
+                    except Exception:
+                        pass
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        meta = extract_profile_meta(snap_res.text)
                         print_profile_meta(meta)
                         if meta.get("avatar"):
                             avatars.append((site, meta["avatar"]))
@@ -682,6 +807,26 @@ class BlackbirdScanner:
                             avatars.append((site, meta["avatar"]))
                     continue
 
+                if check_type == "paypalme_check":
+                    is_found, meta = self.check_paypalme()
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "lastfm_check":
+                    is_found, meta = self.check_lastfm()
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
                 if check_type == "dailymotion_check":
                     is_found, meta = self.check_dailymotion()
                     if is_found:
@@ -706,11 +851,18 @@ class BlackbirdScanner:
                     is_found = False
                     try:
                         tumblr_res = session.get(url, headers=self.headers, timeout=10, allow_redirects=False)
-                        # A missing blog can come back as a real 404, or as
-                        # a soft-404 (non-404 status) whose body still says
-                        # "There's nothing here" - checking status alone
-                        # treated the second case as a false positive.
-                        is_found = tumblr_res.status_code != 404 and "There's nothing here" not in tumblr_res.text
+                        # A missing blog can come back as a real 404, or as a
+                        # soft-404 (non-404 status) whose error page embeds
+                        # "isServerError":true in __INITIAL_STATE__. The
+                        # visible "There's nothing here" text is HTML-entity
+                        # encoded in the actual response (There&#x27;s), so a
+                        # literal apostrophe never matches - kept here only
+                        # as a secondary fallback with the correct encoding.
+                        is_found = (
+                            tumblr_res.status_code != 404
+                            and '"isServerError":true' not in tumblr_res.text
+                            and "There&#x27;s nothing here" not in tumblr_res.text
+                        )
                     except Exception:
                         pass
                     if is_found:
@@ -795,8 +947,16 @@ class BlackbirdScanner:
                         meta = {}
                         ig_username_match = re.search(r'var ig_username = "([^"]*)"', res.text)
                         ig_pfp_match = re.search(r'var ig_pfp_url = "([^"]*)"', res.text)
+                        # The page's own <img class="pfp" src="..."> is the
+                        # NGL profile picture itself - preferred over the
+                        # linked-Instagram pfp JS var above, which isn't
+                        # always set.
+                        pfp_match = re.search(r'<img[^>]*class="pfp"[^>]*src="([^"]+)"', res.text) or \
+                            re.search(r'<img[^>]*src="([^"]+)"[^>]*class="pfp"', res.text)
                         click_match = re.search(r'clickCount">(\d+)<', res.text)
-                        if ig_pfp_match and ig_pfp_match.group(1):
+                        if pfp_match and pfp_match.group(1):
+                            meta["avatar"] = pfp_match.group(1)
+                        elif ig_pfp_match and ig_pfp_match.group(1):
                             meta["avatar"] = ig_pfp_match.group(1)
                         if ig_username_match and ig_username_match.group(1):
                             meta["name"] = f"Instagram: @{ig_username_match.group(1)}"
