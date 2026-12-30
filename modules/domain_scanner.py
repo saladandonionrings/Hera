@@ -25,7 +25,7 @@ class DomainScanner:
         console.module_header("DOMAIN")
         self._whois()
         self._dns_records()
-        self._crtsh()
+        self._subdomains()
         return True
 
     def _whois(self):
@@ -130,6 +130,7 @@ class DomainScanner:
             console.info("dig CAA", "No CAA record (no issuer restriction).")
 
     def _crtsh(self):
+        """Certificate-transparency subdomain enumeration via crt.sh."""
         try:
             res = requests.get(
                 "https://crt.sh/",
@@ -138,9 +139,8 @@ class DomainScanner:
                 timeout=25,
             )
             entries = res.json()
-        except Exception as e:
-            console.warning("crt.sh", f"lookup failed ({str(e)[:60]})")
-            return
+        except Exception:
+            return None
 
         subdomains = set()
         for entry in entries or []:
@@ -148,13 +148,46 @@ class DomainScanner:
                 name = name.strip().lstrip("*.").lower()
                 if name and name != self.domain.lower():
                     subdomains.add(name)
+        return subdomains
 
+    def _crtname(self):
+        """Second, independent certificate-transparency subdomain source
+        (crt.name) - merged with crt.sh's results rather than shown as its
+        own section, since both are just subdomain lists for the same
+        domain and crt.sh alone can be rate-limited or incomplete."""
+        try:
+            res = requests.get(
+                "https://crt.name/v1/search",
+                params={"apex": self.domain},
+                headers={"User-Agent": USER_AGENT},
+                timeout=15,
+            )
+            lines = res.text.splitlines()
+        except Exception:
+            return None
+
+        subdomains = set()
+        for line in lines:
+            name = line.strip().lstrip("*.").lower()
+            if name and name != self.domain.lower():
+                subdomains.add(name)
+        return subdomains
+
+    def _subdomains(self):
+        crtsh_subs = self._crtsh()
+        crtname_subs = self._crtname()
+
+        if crtsh_subs is None and crtname_subs is None:
+            console.warning("Subdomains", "Certificate-transparency lookup failed (crt.sh and crt.name).")
+            return
+
+        subdomains = (crtsh_subs or set()) | (crtname_subs or set())
         if not subdomains:
-            console.warning("crt.sh", "No subdomains found in certificate transparency logs.")
+            console.warning("Subdomains", "No subdomains found in certificate transparency logs.")
             return
 
         sorted_subs = sorted(subdomains)
-        console.success("crt.sh", f"{len(sorted_subs)} unique subdomain(s) found")
+        console.success("Subdomains", f"{len(sorted_subs)} unique subdomain(s) found")
         for sub in sorted_subs[:MAX_SUBDOMAINS_SHOWN]:
             console.sub_item("Subdomain", sub)
         if len(sorted_subs) > MAX_SUBDOMAINS_SHOWN:
