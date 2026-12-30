@@ -364,7 +364,13 @@ class BlackbirdScanner:
                 return False, {}
             data = json.loads(match.group(1))
             slug_details = ((data.get("recipientSlugDetails") or {}).get("slugDetails")) or {}
-            if not slug_details.get("paypalmeSlugName"):
+            # paypalmeSlugName alone isn't a safe found/not-found signal -
+            # it looks like PayPal echoes the queried slug back even for a
+            # slug with no real account behind it, which was producing
+            # false positives with no actual profile data. payerId is an
+            # internal account identifier that a nonexistent slug has no
+            # reason to carry, so require both.
+            if not slug_details.get("paypalmeSlugName") or not slug_details.get("payerId"):
                 return False, {}
         except Exception:
             return False, {}
@@ -377,7 +383,9 @@ class BlackbirdScanner:
             meta["avatar"] = avatar
 
         full_name = " ".join(filter(None, [user_info.get("givenName"), user_info.get("familyName")])).strip()
-        meta["name"] = user_info.get("displayName") or full_name or self.username
+        name = user_info.get("displayName") or full_name
+        if name:
+            meta["name"] = name
 
         personalization = slug_details.get("personalizationSettings") or {}
         if personalization.get("description"):
@@ -472,22 +480,20 @@ class BlackbirdScanner:
         return True, meta
 
     def check_letterboxd(self):
-        """Letterboxd existence + profile info, parsed from the profile
-        page's own markup instead of the generic extract_profile_meta -
-        Letterboxd's og:title/og:description are auto-generated summaries
-        ("X's profile" / "X uses Letterboxd to share film reviews and
-        lists. N films watched..."), not the member's own display name and
-        bio, which live in dedicated profile-header/bio elements instead.
-        The profile-header section (present only on a real profile page)
-        is used as the found/not-found signal, matched generically rather
-        than tied to data-person="<exact username>" - Letterboxd's own
-        data-person/data-owner attributes reflect the account's stored
-        casing, which doesn't always match what was searched, and that
-        exact-match requirement was silently reporting real accounts as
-        not found."""
+        """Letterboxd existence via its own RSS feed, not the profile page -
+        the page itself sits behind Cloudflare and can get blocked (403/
+        challenge) without a real browser session, but the RSS feed isn't,
+        and its channel <title> is "Letterboxd - <display name>" only when
+        the account exists (confirmed against a real account; a feed
+        request for a nonexistent one isn't, so a non-200/unmatched title
+        there is treated as not-found on a best-effort basis). The HTML
+        page is still fetched afterward, best-effort, for the richer
+        avatar/bio/stats fields the feed doesn't carry - if Cloudflare
+        blocks it, the account is still reported found via the feed, just
+        without those extras."""
         try:
-            res = requests.get(
-                f"https://letterboxd.com/{self.username}/",
+            rss_res = requests.get(
+                f"https://letterboxd.com/{self.username}/rss/",
                 headers=self.headers,
                 timeout=10,
             )
@@ -495,36 +501,50 @@ class BlackbirdScanner:
             console.warning("Letterboxd", f"lookup failed ({str(e)[:60]})")
             return False, {}
 
-        if res.status_code != 200:
-            # Letterboxd sits behind Cloudflare - a non-200 here is far
-            # more likely to be a bot-challenge block than a genuine
-            # "not found" (which still serves its own 200 page), so
-            # surface it instead of silently reporting no account.
-            console.warning("Letterboxd", f"request blocked or failed (HTTP {res.status_code})")
+        if rss_res.status_code == 404:
+            return False, {}
+        if rss_res.status_code != 200:
+            # The RSS feed isn't behind Cloudflare the way the profile page
+            # is, so a 404 here is a genuine not-found - anything else is
+            # unexpected and worth surfacing.
+            console.warning("Letterboxd", f"request blocked or failed (HTTP {rss_res.status_code})")
             return False, {}
 
-        if 'class="profile-header' not in res.text:
+        title_match = re.search(r"<title>Letterboxd - (.*?)</title>", rss_res.text)
+        if not title_match:
             return False, {}
 
-        meta = {}
+        meta = {"name": html.unescape(title_match.group(1)).strip()}
 
-        avatar_match = re.search(r'<meta property="og:image" content="([^"]+)"', res.text)
-        if avatar_match:
-            meta["avatar"] = avatar_match.group(1)
+        # Each item's own <title> is already "Film Title, Year - ★★★★" (the
+        # rating stars Letterboxd itself renders), so the 3 most recently
+        # logged entries are surfaced as-is rather than re-assembled from
+        # the separate filmTitle/filmYear/memberRating fields.
+        recent = re.findall(r"<item>\s*<title>(.*?)</title>", rss_res.text)[:3]
+        stats = [html.unescape(t).strip() for t in recent]
 
-        name_match = re.search(r'<span class="displayname tooltip"[^>]*><span class="label">([^<]+)</span>', res.text)
-        if name_match:
-            meta["name"] = html.unescape(name_match.group(1)).strip()
+        try:
+            res = requests.get(
+                f"https://letterboxd.com/{self.username}/",
+                headers=self.headers,
+                timeout=10,
+            )
+            if res.status_code == 200 and 'class="profile-header' in res.text:
+                avatar_match = re.search(r'<meta property="og:image" content="([^"]+)"', res.text)
+                if avatar_match:
+                    meta["avatar"] = avatar_match.group(1)
 
-        bio_match = re.search(r'js-bio-content"[^>]*>\s*<p>(.*?)</p>', res.text)
-        if bio_match:
-            bio = html.unescape(bio_match.group(1)).strip()
-            if bio:
-                meta["bio"] = bio
+                bio_match = re.search(r'js-bio-content"[^>]*>\s*<p>(.*?)</p>', res.text)
+                if bio_match:
+                    bio = html.unescape(bio_match.group(1)).strip()
+                    if bio:
+                        meta["bio"] = bio
 
-        stats = []
-        for value_match in re.finditer(r'<span class="value">([\d,]+)</span><span class="definition title-all-caps[^"]*">([^<]+)</span>', res.text):
-            stats.append(f"{value_match.group(1)} {value_match.group(2).strip()}")
+                for value_match in re.finditer(r'<span class="value">([\d,]+)</span><span class="definition title-all-caps[^"]*">([^<]+)</span>', res.text):
+                    stats.append(f"{value_match.group(1)} {value_match.group(2).strip()}")
+        except Exception:
+            pass
+
         if stats:
             meta["stats"] = " / ".join(stats)
 
