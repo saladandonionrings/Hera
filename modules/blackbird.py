@@ -455,7 +455,7 @@ class BlackbirdScanner:
             # module, called separately) is the sole source for it, hitting
             # instagram.com's own API instead of a third-party proxy.
             ("X (Twitter)", f"https://x.com/{self.username}", "x_check", None),
-            ("Snapchat", f"https://www.snapchat.com/add/{self.username}", "text_present", "og:title"),
+            ("Snapchat", f"https://www.snapchat.com/@{self.username}", "snapchat_check", None),
             # TikTok is not checked here either - TikTokScanner (deep
             # analysis module) is the sole source for it.
             ("Telegram", f"https://t.me/{self.username}", "text_present", "tgme_page_extra"),
@@ -618,6 +618,29 @@ class BlackbirdScanner:
                     if is_found:
                         console.success(site, url)
                         found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "snapchat_check":
+                    is_found = False
+                    try:
+                        snap_res = session.get(url, headers=self.headers, timeout=10)
+                        # Snapchat renders the same generic app shell (og:title
+                        # etc. always present) whether the profile exists or
+                        # not - the only reliable not-found signal is Next.js's
+                        # own error digest, which is absent on a real profile.
+                        is_found = (
+                            snap_res.status_code == 200
+                            and '"NEXT_HTTP_ERROR_FALLBACK;404"' not in snap_res.text
+                        )
+                    except Exception:
+                        pass
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        meta = extract_profile_meta(snap_res.text)
                         print_profile_meta(meta)
                         if meta.get("avatar"):
                             avatars.append((site, meta["avatar"]))
