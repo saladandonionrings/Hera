@@ -1,4 +1,5 @@
 import html
+import json
 import os
 import re
 import requests
@@ -461,6 +462,11 @@ class BlackbirdScanner:
             # own id link (href="/profil/<user>" class="id") in the page's
             # <h1>, which a redirect target won't happen to contain.
             ("Geneanet", f"https://www.geneanet.org/profil/{self.username}", "text_present", f'href="/profil/{self.username}" class="id"'),
+
+            # --- payments ---
+            # A real cashtag returns 200, a missing one a plain 404 - no
+            # soft-404 to work around here.
+            ("Cash App", f"https://cash.app/${self.username}", "status", 200),
         ]
 
         found_any = False
@@ -684,6 +690,23 @@ class BlackbirdScanner:
                         surname_matches = re.findall(r'<a\s+target="_blank"\s+class="tc\d(?:\s+tw)?\s+ts\d">([^<]+)</a>', res.text)
                         if surname_matches:
                             meta["bio"] = "Noms fréquents: " + ", ".join(html.unescape(s).strip() for s in surname_matches[:8])
+                    elif site == "Cash App":
+                        # No og:/twitter: meta tags either - the profile
+                        # (display name, verification, country) is in a
+                        # `var profile = {...};` JS literal instead. There's
+                        # no real photo, just an initial+color placeholder,
+                        # so that's surfaced as text rather than as "avatar".
+                        meta = {}
+                        profile_match = re.search(r"var profile = (\{.*?\});", res.text, re.DOTALL)
+                        if profile_match:
+                            try:
+                                data = json.loads(profile_match.group(1))
+                            except Exception:
+                                data = {}
+                            if data.get("display_name"):
+                                meta["name"] = data["display_name"]
+                            verified = "Verified" if data.get("is_verified_account") else "Not verified"
+                            meta["stats"] = " · ".join(filter(None, [data.get("formatted_cashtag"), verified, data.get("country_code")]))
                     else:
                         meta = extract_profile_meta(res.text)
 
