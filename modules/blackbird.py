@@ -722,7 +722,10 @@ class BlackbirdScanner:
 
             # --- forums, writings ---
             ("Medium", f"https://medium.com/@{self.username}", "text_not_present", "Out of nothing, something."),
-            ("Wattpad", f"https://www.wattpad.com/user/{self.username}", "text_not_present", "User not found"),
+            # Wattpad is not checked here - WattpadScanner (main.py's
+            # username_scanners, via Wattpad's own api/v3/users API) is the
+            # sole source for it, and also surfaces avatar/name/bio that
+            # this bare existence check never did.
             ("Duolingo", f"https://www.duolingo.com/profile/{self.username}", "duolingo_check", None),
             ("Quora", f"https://www.quora.com/profile/{self.username}", "text_not_present", "Page Not Found"),
             ("SlideShare", f"https://www.slideshare.net/{self.username}", "text_not_present", "Page no longer exists"),
