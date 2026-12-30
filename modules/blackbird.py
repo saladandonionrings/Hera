@@ -887,8 +887,16 @@ class BlackbirdScanner:
                         meta = {}
                         ig_username_match = re.search(r'var ig_username = "([^"]*)"', res.text)
                         ig_pfp_match = re.search(r'var ig_pfp_url = "([^"]*)"', res.text)
+                        # The page's own <img class="pfp" src="..."> is the
+                        # NGL profile picture itself - preferred over the
+                        # linked-Instagram pfp JS var above, which isn't
+                        # always set.
+                        pfp_match = re.search(r'<img[^>]*class="pfp"[^>]*src="([^"]+)"', res.text) or \
+                            re.search(r'<img[^>]*src="([^"]+)"[^>]*class="pfp"', res.text)
                         click_match = re.search(r'clickCount">(\d+)<', res.text)
-                        if ig_pfp_match and ig_pfp_match.group(1):
+                        if pfp_match and pfp_match.group(1):
+                            meta["avatar"] = pfp_match.group(1)
+                        elif ig_pfp_match and ig_pfp_match.group(1):
                             meta["avatar"] = ig_pfp_match.group(1)
                         if ig_username_match and ig_username_match.group(1):
                             meta["name"] = f"Instagram: @{ig_username_match.group(1)}"
