@@ -44,6 +44,15 @@ class SnapchatScanner:
             console.success("Snapchat Profile", handle)
             console.info("Display Name", display_name)
 
+            # The bitmoji/profile picture's class name is CSS-module-hashed
+            # (e.g. "...-module__g54tiW__cardBitmoji") - match on the stable
+            # "cardBitmoji" part rather than the hash, which can change
+            # between deploys. Attribute order (class vs src) isn't fixed.
+            avatar_match = re.search(r'<img[^>]*class="[^"]*cardBitmoji[^"]*"[^>]*src="([^"]+)"', res.text) or \
+                re.search(r'<img[^>]*src="([^"]+)"[^>]*class="[^"]*cardBitmoji[^"]*"', res.text)
+            if avatar_match:
+                console.info("Avatar", avatar_match.group(1))
+
             variant_match = re.search(r'"kind":"user-profile","variant":"(\w+)"', res.text)
             if variant_match:
                 console.info("Account Type", variant_match.group(1).capitalize())
