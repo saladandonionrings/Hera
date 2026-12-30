@@ -345,6 +345,53 @@ class BlackbirdScanner:
 
         return True, meta
 
+    def check_paypalme(self):
+        """PayPal.me existence + profile info straight from the page's own
+        <script id="client-data"> JSON blob - it server-renders the
+        recipient's name, photo and account type into
+        recipientSlugDetails.slugDetails for any slug it recognizes, so
+        that's read directly instead of scraping the rendered page."""
+        try:
+            res = requests.get(
+                f"https://www.paypal.com/paypalme/{self.username}",
+                headers={"User-Agent": self.headers["User-Agent"]},
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return False, {}
+            match = re.search(r'<script type="application/json" id="client-data">(.*?)</script>', res.text, re.DOTALL)
+            if not match:
+                return False, {}
+            data = json.loads(match.group(1))
+            slug_details = ((data.get("recipientSlugDetails") or {}).get("slugDetails")) or {}
+            if not slug_details.get("paypalmeSlugName"):
+                return False, {}
+        except Exception:
+            return False, {}
+
+        user_info = slug_details.get("userInfo") or {}
+        meta = {}
+
+        avatar = user_info.get("profilePhotoUrl")
+        if avatar:
+            meta["avatar"] = avatar
+
+        full_name = " ".join(filter(None, [user_info.get("givenName"), user_info.get("familyName")])).strip()
+        meta["name"] = user_info.get("displayName") or full_name or self.username
+
+        personalization = slug_details.get("personalizationSettings") or {}
+        if personalization.get("description"):
+            meta["bio"] = personalization["description"]
+
+        stats_parts = []
+        stats_parts.append("Business" if slug_details.get("intent") == "PURCHASE" else "Personal")
+        stats_parts.append("Active" if slug_details.get("isProfileStatusActive") else "Inactive")
+        if user_info.get("primaryCurrencyCode"):
+            stats_parts.append(user_info["primaryCurrencyCode"])
+        meta["stats"] = " / ".join(stats_parts)
+
+        return True, meta
+
     def check_dailymotion(self):
         """Dailymotion existence via its own api.dailymotion.com/user/ API -
         the profile page itself is a client-rendered SPA shell, so a
@@ -578,6 +625,11 @@ class BlackbirdScanner:
             # soft-404 to work around here.
             ("Cash App", f"https://cash.app/${self.username}", "status", 200),
 
+            # PayPal.me server-renders the recipient's name/photo into a
+            # <script id="client-data"> JSON blob (recipientSlugDetails) -
+            # that's read directly instead of scraping the rendered page.
+            ("PayPal.me", f"https://www.paypal.com/paypalme/{self.username}", "paypalme_check", None),
+
             # --- music ---
             # Via BeatStars' own musician API (see check_beatstars) rather
             # than the public profile page - existence is read from the
@@ -697,6 +749,16 @@ class BlackbirdScanner:
 
                 if check_type == "beatstars_check":
                     is_found, meta = self.check_beatstars()
+                    if is_found:
+                        console.success(site, url)
+                        found_any = True
+                        print_profile_meta(meta)
+                        if meta.get("avatar"):
+                            avatars.append((site, meta["avatar"]))
+                    continue
+
+                if check_type == "paypalme_check":
+                    is_found, meta = self.check_paypalme()
                     if is_found:
                         console.success(site, url)
                         found_any = True
