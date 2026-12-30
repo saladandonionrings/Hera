@@ -1869,16 +1869,6 @@
         return { accent: '#fb923c' };
     }
 
-    function entryDotColor(icon) {
-        switch (icon) {
-            case '✓': return '#34d399';
-            case '!': return '#fbbf24';
-            case '×': return '#f87171';
-            case '○': return '#71717a';
-            default: return 'rgb(198,51,79)';
-        }
-    }
-
     // Same per-machine regex extraction the live dashboard's stealer-logs
     // section uses (see renderResults) - kept separate from the generic
     // module-card renderer below since Hudson Rock's output isn't printed
@@ -1984,7 +1974,7 @@
                 chips.map(c => {
                     const href = c.isUrl ? safeUrl(c.value) : '';
                     const tag = href ? 'a' : 'span';
-                    return `<${tag} class="chip"${href ? ` href="${href}"` : ''}><span class="dot"></span>${escapeHtml(c.key)}</${tag}>`;
+                    return `<${tag} class="chip"${href ? ` href="${href}"` : ''}><img src="${getFavicon(c.domain)}" class="favicon" onerror="this.style.visibility='hidden'">${escapeHtml(c.key)}</${tag}>`;
                 }).join('') +
                 `</div></div>`;
         }
@@ -2002,21 +1992,23 @@
 
         const cardHtml = (block) => {
             const theme = moduleTheme(block.title);
+            const urlEntry = block.entries.find(e => e.icon === '✓' && /^https?:\/\//i.test(e.value.trim()));
+            const domain = siteDomain(block.title, urlEntry);
+            const iconHtml = domain
+                ? `<img src="${getFavicon(domain)}" class="favicon" onerror="this.style.visibility='hidden'">`
+                : '';
             const rows = block.entries.map(entry => {
                 const subs = entry.subs.length
                     ? `<div class="subs">${entry.subs.map(s => `<div>${escapeHtml(s.key)}: ${valueHtml(s.value)}</div>`).join('')}</div>`
                     : '';
                 return `<div class="row">
-                    <div class="b" style="background:${entryDotColor(entry.icon)}"></div>
-                    <div style="min-width:0">
-                        <span class="k">${escapeHtml(entry.key)}</span>
-                        <div class="v">${valueHtml(entry.value)}</div>
-                        ${subs}
-                    </div>
+                    <span class="k">${escapeHtml(entry.key)}</span>
+                    <div class="v">${valueHtml(entry.value)}</div>
+                    ${subs}
                 </div>`;
             }).join('');
             return `<div class="card" style="--accent:${theme.accent}">
-                <h3>${escapeHtml(block.title)}</h3>
+                <h3>${iconHtml}<span>${escapeHtml(block.title)}</span></h3>
                 ${rows}
             </div>`;
         };
@@ -2092,17 +2084,20 @@
 
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 7px; background: #0f0a0c; border: 1px solid rgba(255,235,238,.08); border-radius: 999px; padding: 7px 14px; font-size: 12.5px; font-weight: 600; color: #f1eef0; text-decoration: none; }
-  .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: #34d399; flex-shrink: 0; }
 
   .cards-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .card {
     background: #0f0a0c; border: 1px solid rgba(255,235,238,.07); border-left: 3px solid var(--accent, rgb(198,51,79));
     border-radius: 12px; padding: 16px 18px; break-inside: avoid; page-break-inside: avoid;
   }
-  .card h3 { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; color: var(--accent, #f1eef0); text-transform: uppercase; letter-spacing: .03em; }
-  .row { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(255,235,238,.06); }
+  .card h3 {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; font-weight: 700; margin: 0 0 10px; color: var(--accent, #f1eef0);
+    text-transform: uppercase; letter-spacing: .03em;
+  }
+  .favicon { width: 15px; height: 15px; border-radius: 4px; object-fit: contain; flex-shrink: 0; background: rgba(255,255,255,.08); }
+  .row { padding: 7px 0; border-top: 1px solid rgba(255,235,238,.06); }
   .row:first-of-type { border-top: none; padding-top: 2px; }
-  .row .b { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
   .row .k { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #8f8186; display: block; font-weight: 600; }
   .row .v { font-size: 13px; color: #f1eef0; margin-top: 1px; word-break: break-word; }
   .row .v a { color: rgb(198,51,79); text-decoration: none; font-weight: 600; }
