@@ -74,13 +74,13 @@
         .leopard-bg {
             position: fixed; inset: 0; z-index: -1; pointer-events: none;
             background-size: 220px 220px;
-            opacity: .055;
+            opacity: .16;
             animation: leopardDrift 130s linear infinite;
         }
         .leopard-accent {
             position: absolute; inset: 0; z-index: -1; pointer-events: none;
             background-size: 170px 170px;
-            opacity: .22;
+            opacity: .4;
             -webkit-mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 50%, transparent 100%);
             mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 50%, transparent 100%);
             animation: leopardDrift 150s linear infinite reverse;
@@ -172,8 +172,24 @@
         }
         .progress-run { animation: indeterminate 1.2s ease-in-out infinite; }
 
-        @keyframes skeletonPulse { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
-        .skeleton { animation: skeletonPulse 1.6s ease-in-out infinite; background: linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.1), rgba(255,255,255,.05)); }
+        /* Minimalist loading state: a single breathing dot with expanding
+           rings, no card/skeleton chrome - shown only until the first
+           result streams in, then replaced in place. */
+        .scan-pulse { position: relative; width: 10px; height: 10px; }
+        .scan-pulse-dot {
+            position: absolute; inset: 0; margin: auto; width: 6px; height: 6px;
+            border-radius: 999px; background: rgb(var(--accent));
+        }
+        .scan-pulse-ring {
+            position: absolute; inset: 0; margin: auto; width: 6px; height: 6px;
+            border-radius: 999px; background: rgb(var(--accent));
+            animation: scanPulseRing 1.8s cubic-bezier(.2,.6,.3,1) infinite;
+        }
+        .scan-pulse-ring:nth-child(2) { animation-delay: .9s; }
+        @keyframes scanPulseRing {
+            0% { transform: scale(1); opacity: .55; }
+            100% { transform: scale(5.5); opacity: 0; }
+        }
 
         /* "Centered hero" -> "compact bar" transition on first search */
         #hero-outer, #hero-brand, #search-form, #search-icon, #target, #search-btn {
@@ -262,10 +278,6 @@
             </div>
 
             <div class="flex items-center gap-1.5 sm:gap-3">
-                <span id="status" class="mono text-[11px] font-semibold hidden sm:flex items-center gap-2 text-zinc-400 mr-1">
-                    <span id="status-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
-                    <span id="status-text">IDLE</span>
-                </span>
                 <button type="button" onclick="toggleGhuntDrawer()" title="Credentials (GHunt / Telegram / Instagram)"
                         class="w-9 h-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/5 transition-colors">
                     <i class="fa-solid fa-key text-sm"></i>
@@ -357,10 +369,6 @@
             </main>
         </div>
     </div>
-
-    <footer class="text-center mono text-[11px] text-zinc-400 pb-8 px-5">
-        Responsible use only — your own data, or with explicit authorization.
-    </footer>
 
     <!-- ===== GHUNT AUTH DRAWER ===== -->
     <div id="ghunt-overlay" onclick="toggleGhuntDrawer()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"></div>
@@ -775,13 +783,8 @@
         }
     }
 
-    function setStatus(text, dotClass, running, textClass) {
-        const dot = document.getElementById('status-dot');
-        const label = document.getElementById('status-text');
+    function setStatus(running) {
         const progress = document.getElementById('progress-bar');
-        label.textContent = text;
-        label.parentElement.className = `mono text-[11px] font-semibold hidden sm:flex items-center gap-2 mr-1 ${textClass || 'text-zinc-600'}`;
-        dot.className = `w-1.5 h-1.5 rounded-full ${dotClass} ${running ? 'animate-pulse' : ''}`;
         progress.className = running ? 'h-full w-1/3 bg-rose-400 opacity-100 progress-run' : 'h-full w-1/3 bg-rose-400 opacity-0';
     }
 
@@ -1514,20 +1517,13 @@
     }
 
     function loadingSkeleton() {
-        return `<div class="card p-10 sm:p-14">
-            <div class="flex items-center gap-3 mb-7">
-                <div class="w-10 h-10 rounded-xl skeleton"></div>
-                <div class="h-3 w-40 rounded-full skeleton"></div>
+        return `<div class="flex flex-col items-center justify-center gap-5 py-24 text-center">
+            <div class="scan-pulse">
+                <span class="scan-pulse-ring"></span>
+                <span class="scan-pulse-ring"></span>
+                <span class="scan-pulse-dot"></span>
             </div>
-            <div class="space-y-3">
-                <div class="h-3 w-full rounded-full skeleton"></div>
-                <div class="h-3 w-5/6 rounded-full skeleton"></div>
-                <div class="h-3 w-2/3 rounded-full skeleton"></div>
-            </div>
-            <div class="flex items-center gap-2.5 mt-8">
-                <div class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></div>
-                <p class="mono text-[11px] text-rose-400 tracking-widest uppercase">Scanning modules…</p>
-            </div>
+            <p class="mono text-[11px] text-zinc-500 tracking-[0.25em] uppercase">Scanning</p>
         </div>`;
     }
 
@@ -2020,7 +2016,7 @@
             </div>
             <p class="text-[15px] text-zinc-100 break-all font-medium">${escapeHtml(target)}</p>`;
         loadingSlot.innerHTML = loadingSkeleton();
-        setStatus('SCANNING...', 'bg-rose-500', true, 'text-rose-400');
+        setStatus(true);
 
         let gotAnyUpdate = false;
         const typeParam = selectedTargetType !== 'auto' ? `&type=${encodeURIComponent(selectedTargetType)}` : '';
@@ -2040,7 +2036,7 @@
                 renderResults(target, data.raw_logs || '', true);
             } catch (e) { /* keep whatever was last rendered */ }
             es.close();
-            setStatus('DONE', 'bg-emerald-500', false, 'text-emerald-400');
+            setStatus(false);
             setLoading(false);
         });
 
@@ -2048,7 +2044,7 @@
             let message = 'Scan failed.';
             try { message = JSON.parse(event.data).error || message; } catch (e) { /* keep default message */ }
             es.close();
-            setStatus('ERROR', 'bg-red-500', false, 'text-red-400');
+            setStatus(false);
             lastScanTarget = '';
             lastScanLogs = '';
             loadingSlot.innerHTML = emptyOrErrorCard(
@@ -2065,10 +2061,10 @@
             if (gotAnyUpdate) {
                 // Connection dropped after we already had (possibly partial) results -
                 // keep them on screen rather than replacing with an error card.
-                setStatus('DONE', 'bg-emerald-500', false, 'text-emerald-400');
+                setStatus(false);
                 return;
             }
-            setStatus('ERROR', 'bg-red-500', false, 'text-red-400');
+            setStatus(false);
             loadingSlot.innerHTML = emptyOrErrorCard(
                 'fa-solid fa-triangle-exclamation text-red-400', 'bg-red-500/10',
                 "Scan failed", 'text-red-400',
