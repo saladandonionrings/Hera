@@ -478,18 +478,32 @@ class BlackbirdScanner:
         ("X's profile" / "X uses Letterboxd to share film reviews and
         lists. N films watched..."), not the member's own display name and
         bio, which live in dedicated profile-header/bio elements instead.
-        The data-person attribute on the profile-header section (present
-        only on a real profile page) is used as the found/not-found
-        signal, since the exact not-found response isn't confirmed."""
+        The profile-header section (present only on a real profile page)
+        is used as the found/not-found signal, matched generically rather
+        than tied to data-person="<exact username>" - Letterboxd's own
+        data-person/data-owner attributes reflect the account's stored
+        casing, which doesn't always match what was searched, and that
+        exact-match requirement was silently reporting real accounts as
+        not found."""
         try:
             res = requests.get(
                 f"https://letterboxd.com/{self.username}/",
                 headers=self.headers,
                 timeout=10,
             )
-            if res.status_code != 200 or f'data-person="{self.username}"' not in res.text:
-                return False, {}
-        except Exception:
+        except Exception as e:
+            console.warning("Letterboxd", f"lookup failed ({str(e)[:60]})")
+            return False, {}
+
+        if res.status_code != 200:
+            # Letterboxd sits behind Cloudflare - a non-200 here is far
+            # more likely to be a bot-challenge block than a genuine
+            # "not found" (which still serves its own 200 page), so
+            # surface it instead of silently reporting no account.
+            console.warning("Letterboxd", f"request blocked or failed (HTTP {res.status_code})")
+            return False, {}
+
+        if 'class="profile-header' not in res.text:
             return False, {}
 
         meta = {}
