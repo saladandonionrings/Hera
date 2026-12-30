@@ -23,6 +23,7 @@ class IPScanner:
         self._whois()
         self._geoip()
         self._virustotal()
+        self._abuseipdb()
         self._whois_history()
         return True
 
@@ -108,6 +109,55 @@ class IPScanner:
             console.info("VT Reputation", attrs["reputation"])
         if attrs.get("as_owner"):
             console.info("AS Owner", attrs["as_owner"])
+
+    def _abuseipdb(self):
+        """Community-reported abuse history via AbuseIPDB - get a free key
+        at abuseipdb.com/account/api. Skips gracefully when not configured,
+        same as the other optional integrations above."""
+        api_key = os.getenv("ABUSEIPDB_API_KEY")
+        if not api_key:
+            console.warning("AbuseIPDB", "Skipped - set ABUSEIPDB_API_KEY in .env to enable.")
+            return
+
+        try:
+            res = requests.get(
+                "https://api.abuseipdb.com/api/v2/check",
+                params={"ipAddress": self.ip, "maxAgeInDays": 90, "verbose": "true"},
+                headers={"Key": api_key, "Accept": "application/json"},
+                timeout=15,
+            )
+            if res.status_code != 200:
+                console.warning("AbuseIPDB", f"HTTP {res.status_code}")
+                return
+            data = (res.json() or {}).get("data") or {}
+        except Exception as e:
+            console.warning("AbuseIPDB", f"lookup failed ({str(e)[:60]})")
+            return
+
+        score = data.get("abuseConfidenceScore", 0)
+        total_reports = data.get("totalReports", 0)
+        if score or total_reports:
+            console.error("AbuseIPDB", f"{score}% confidence of abuse ({total_reports} report(s))")
+        else:
+            console.success("AbuseIPDB", "No abuse reports")
+
+        if data.get("usageType"):
+            console.info("Usage Type", data["usageType"])
+        if data.get("isp"):
+            console.info("ISP", data["isp"])
+        if data.get("domain"):
+            console.info("Domain", data["domain"])
+        hostnames = data.get("hostnames") or []
+        if hostnames:
+            console.info("Hostnames", ", ".join(hostnames[:5]))
+        if data.get("countryCode"):
+            console.info("Country Code", data["countryCode"])
+        if data.get("isTor"):
+            console.warning("Tor Exit Node", "Yes")
+        if data.get("numDistinctUsers"):
+            console.info("Distinct Reporters", data["numDistinctUsers"])
+        if data.get("lastReportedAt"):
+            console.info("Last Reported", data["lastReportedAt"])
 
     def _whois_history(self):
         """Optional - historical WHOIS/allocation records aren't exposed by
