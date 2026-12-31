@@ -6,6 +6,7 @@ requests
 colorama
 curl_cffi
 beautifulsoup4
+rich
 
 # Gestion des variables d'environnement
 python-dotenv

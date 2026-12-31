@@ -34,6 +34,8 @@ cd Hera
 pip3 install -r requirements.txt
 ```
 
+> **optional:** the Facebook deep-profile lookup (`FACEBOOK_COOKIES_FILE` below) needs a real, logged-in session's cookies - install the [Cookie-Editor](https://addons.mozilla.org/en-US/firefox/addon/cookie-editor/) browser extension to export them as JSON, then paste it into the app's Credentials drawer.
+
 ## `configuration`
 > copy `.env.example` to `.env` and fill in your own values.
 
