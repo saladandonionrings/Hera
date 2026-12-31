@@ -211,6 +211,27 @@ def telegram_login_verify():
         if client is not None:
             client.disconnect()
 
+def _instagram_login_attempt(cl, username, password):
+    """Runs one login attempt against instagrapi and returns a Flask
+    response for its three recognized outcomes (success, 2FA needed, known
+    failure). Any other exception is left to propagate - the caller decides
+    whether a retry (e.g. with a clean client) is worth it."""
+    from instagrapi.exceptions import TwoFactorRequired, ChallengeRequired, BadCredentials
+    from modules.instagram_session import SESSION_FILE
+    try:
+        cl.login(username, password)
+        cl.dump_settings(SESSION_FILE)
+        _persist_instagram_credentials(username, password)
+        return jsonify({"success": True, "message": f"Authenticated as {username}. Session saved for future scans."})
+    except TwoFactorRequired:
+        token = uuid.uuid4().hex
+        _instagram_login_sessions[token] = {"username": username, "password": password}
+        return jsonify({"success": True, "needs_code": True, "token": token, "message": "Two-factor code required - check your authenticator app or SMS."})
+    except ChallengeRequired:
+        return jsonify({"error": "Instagram is requiring a security challenge (email/SMS confirmation or similar) on this account - log into it from a real browser first to clear it, then try again here."}), 400
+    except BadCredentials:
+        return jsonify({"error": "Incorrect username or password."}), 400
+
 @app.route('/instagram-login/start', methods=['POST'])
 def instagram_login_start():
     """Step 1: log into the configured Instagram account. Succeeds outright
@@ -225,36 +246,38 @@ def instagram_login_start():
 
     try:
         from instagrapi import Client
-        from instagrapi.exceptions import TwoFactorRequired, ChallengeRequired, BadCredentials
     except ImportError:
         return jsonify({"error": "instagrapi not installed on the server (pip install instagrapi)."}), 500
 
     from modules.instagram_session import SESSION_FILE
 
     cl = Client()
+    used_saved_session = False
     if os.path.exists(SESSION_FILE):
         try:
             cl.load_settings(SESSION_FILE)
+            used_saved_session = True
         except Exception:
             # A stale/incompatible session file must not permanently break
             # logins - fall back to a clean client; a successful login
             # below overwrites the bad file.
             cl = Client()
+
     try:
-        cl.login(username, password)
-        cl.dump_settings(SESSION_FILE)
-        _persist_instagram_credentials(username, password)
-        return jsonify({"success": True, "message": f"Authenticated as {username}. Session saved for future scans."})
-    except TwoFactorRequired:
-        token = uuid.uuid4().hex
-        _instagram_login_sessions[token] = {"username": username, "password": password}
-        return jsonify({"success": True, "needs_code": True, "token": token, "message": "Two-factor code required - check your authenticator app or SMS."})
-    except ChallengeRequired:
-        return jsonify({"error": "Instagram is requiring a security challenge (email/SMS confirmation or similar) on this account - log into it from a real browser first to clear it, then try again here."}), 400
-    except BadCredentials:
-        return jsonify({"error": "Incorrect username or password."}), 400
+        return _instagram_login_attempt(cl, username, password)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        if not used_saved_session:
+            return jsonify({"error": str(e)}), 500
+        # A loaded session can carry stale/incompatible internal state that
+        # crashes deep inside instagrapi's own login internals in ways that
+        # have nothing to do with the credentials (e.g. a corrupted field
+        # from an older instagrapi version) - a completely clean client
+        # sidesteps whatever bad state was carried over, so it's worth one
+        # retry before surfacing a confusing low-level error to the user.
+        try:
+            return _instagram_login_attempt(Client(), username, password)
+        except Exception as retry_error:
+            return jsonify({"error": f"Login failed even with a fresh session ({retry_error})."}), 500
 
 @app.route('/instagram-login/verify', methods=['POST'])
 def instagram_login_verify():
