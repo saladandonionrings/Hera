@@ -8,6 +8,7 @@ import subprocess
 import threading
 import queue
 import time
+import traceback
 import uuid
 import requests
 from flask import Flask, render_template, request, jsonify, Response
@@ -266,6 +267,13 @@ def instagram_login_start():
     try:
         return _instagram_login_attempt(cl, username, password)
     except Exception as e:
+        # Printed to the server's own console (not sent to the browser) -
+        # instagrapi's internal login flow can raise all sorts of generic
+        # exceptions that give no useful context as a bare message alone
+        # (e.g. a TypeError deep in its own response parsing), so the full
+        # traceback is what's actually needed to diagnose a new failure
+        # mode here.
+        traceback.print_exc()
         if not used_saved_session:
             return jsonify({"error": str(e)}), 500
         # A loaded session can carry stale/incompatible internal state that
@@ -277,6 +285,7 @@ def instagram_login_start():
         try:
             return _instagram_login_attempt(Client(), username, password)
         except Exception as retry_error:
+            traceback.print_exc()
             return jsonify({"error": f"Login failed even with a fresh session ({retry_error})."}), 500
 
 @app.route('/instagram-login/verify', methods=['POST'])
