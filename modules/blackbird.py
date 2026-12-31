@@ -692,11 +692,13 @@ class BlackbirdScanner:
             # of the response instead of a bare existence check.
             ("Kick", f"https://kick.com/api/v1/channels/{self.username}", "kick_check", None),
             ("Discord", f"https://discord.com/invite/{self.username}", "discord_size_check", 22000),
-            ("Steam", f"https://steamcommunity.com/id/{self.username}", "text_present", "g_rgProfileData"),
-            ("Roblox", f"https://www.roblox.com/user.aspx?username={self.username}", "url_not_contains", "users/0/profile"),
+            # Steam, Roblox and Lichess are not checked here - SteamScanner,
+            # RobloxScanner and LichessScanner (main.py's username_scanners,
+            # each via the site's own API) are the sole source for them, and
+            # also surface avatar/name/bio this bare existence check never
+            # did; keeping both produced the same site twice in results.
             ("Faceit", f"https://www.faceit.com/en/players/{self.username}", "status", 200),
             ("Chess.com", f"https://www.chess.com/member/{self.username}", "status", 200),
-            ("Lichess", f"https://lichess.org/@/{self.username}", "status", 200),
 
             # --- music, video, cinema ---
             # A username containing a dot (e.g. "thing.do") can get
@@ -748,7 +750,6 @@ class BlackbirdScanner:
             # this bare existence check never did.
             ("Duolingo", f"https://www.duolingo.com/profile/{self.username}", "duolingo_check", None),
             ("Quora", f"https://www.quora.com/profile/{self.username}", "text_not_present", "Page Not Found"),
-            ("SlideShare", f"https://www.slideshare.net/{self.username}", "text_not_present", "Page no longer exists"),
             ("GoodReads", f"https://www.goodreads.com/{self.username}", "status", 200),
 
             # --- profiles,links ---
@@ -825,22 +826,28 @@ class BlackbirdScanner:
                     if not is_found:
                         # No API key configured, or the keyapi.ai call
                         # itself failed (quota exhausted, outage, etc.) -
-                        # fall back to the old heuristics rather than
-                        # reporting nothing at all. A missing account
-                        # either redirects (via allow_redirects) to
-                        # pinterest.com/?show_error=true, or renders a
-                        # normal 200 profile shell whose embedded
-                        # __PWS_DATA__ JSON carries the real "not found"
-                        # signal on the UserResource fetch
-                        # (resource_response.http_status == 404) instead.
-                        res = session.get(url, headers=self.headers, timeout=10, allow_redirects=True)
-                        if (
-                            res.status_code == 200
-                            and "show_error=true" not in res.url
-                            and '"http_status":404' not in res.text
-                        ):
-                            is_found = True
-                            meta = extract_profile_meta(res.text)
+                        # fall back to scraping the profile page directly.
+                        # Pinterest renders the same generic 200 page shell
+                        # whether or not the account exists, so the HTTP
+                        # status/redirect alone was an unreliable
+                        # found/not-found signal and produced false
+                        # positives for nonexistent usernames. The page's
+                        # og:title meta tag is only ever the account's real
+                        # display name when it genuinely exists though - a
+                        # missing username renders no title at all, or the
+                        # bare "Pinterest" brand title - so requiring an
+                        # actually-extracted name IS the found/not-found
+                        # signal here, not a separate enrichment step.
+                        try:
+                            res = session.get(url, headers=self.headers, timeout=10, allow_redirects=True)
+                            if res.status_code == 200 and "show_error=true" not in res.url:
+                                page_meta = extract_profile_meta(res.text)
+                                name = (page_meta.get("name") or "").strip()
+                                if name and name.lower() != "pinterest":
+                                    is_found = True
+                                    meta = page_meta
+                        except Exception:
+                            pass
                     if is_found:
                         console.success(site, url)
                         found_any = True
