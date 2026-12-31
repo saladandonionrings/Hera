@@ -34,6 +34,8 @@ cd Hera
 pip3 install -r requirements.txt
 ```
 
+> **optional:** the Facebook deep-profile lookup (`FACEBOOK_COOKIES_FILE` below) needs a real, logged-in session's cookies - install the Cookie-Editor browser extension ([Firefox](https://addons.mozilla.org/en-US/firefox/addon/cookie-editor/) / [Chrome](https://chromewebstore.google.com/detail/cookie-editor/hlkenndednhfkekhgcdicdfddnkalmdm)) to export them as JSON, then paste it into the app's Credentials drawer.
+
 ## `configuration`
 > copy `.env.example` to `.env` and fill in your own values.
 
@@ -45,7 +47,7 @@ pip3 install -r requirements.txt
 | `FACEBOOK_LSD_TOKEN` / `ESPN_API_KEY` | Override the built-in defaults if the platforms rotate them | no |
 | `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | Your own Telegram API app : create one at [my.telegram.org/apps](https://my.telegram.org/apps) | no** |
 | `INSTAGRAM_USERNAME` / `INSTAGRAM_PASSWORD` | A throwaway Instagram account used for authenticated profile lookups (via [instagrapi](https://github.com/subzeroid/instagrapi)) - far less likely to get rate-limited than anonymous requests. Log in from the app's credentials drawer, which saves these and the resulting session automatically. **Don't use your main account** - automated logins can get it challenged or banned. | no |
-| `FACEBOOK_COOKIES_FILE` | Path to a `facebook_cookies.json` exported (e.g. via the [Cookie-Editor](https://addons.mozilla.org/en-US/firefox/addon/cookie-editor/) extension) from a real, logged-in Facebook session - powers deep profile lookups (bio, hometown, work/education, followers...) via [facebook-gql-scraper](https://github.com/XD-MHLOO/facebook-gql-scraper). Defaults to `facebook_cookies.json` in the project root. **Don't use your main account** - same risk as the Instagram credentials above. | no |
+| `FACEBOOK_COOKIES_FILE` | Path to a `facebook_cookies.json` exported (e.g. via the Cookie-Editor extension, [Firefox](https://addons.mozilla.org/en-US/firefox/addon/cookie-editor/) / [Chrome](https://chromewebstore.google.com/detail/cookie-editor/hlkenndednhfkekhgcdicdfddnkalmdm)) from a real, logged-in Facebook session - powers deep profile lookups (bio, hometown, work/education, followers...) via [facebook-gql-scraper](https://github.com/XD-MHLOO/facebook-gql-scraper). Defaults to `facebook_cookies.json` in the project root. **Don't use your main account** - same risk as the Instagram credentials above. | no |
 
 \* without the Google OAuth variables, identity lookup via GHunt **still works**; only the profile-photo fetch is skipped.
 
