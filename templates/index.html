@@ -65,29 +65,24 @@
         ::-webkit-scrollbar-thumb { background: #35161c; border-radius: 999px; }
         ::selection { background: rgba(198, 51, 79, .32); color: #f6eef0; }
 
-        /* ===== Leopard texture - "ghost rosette" markings (as on a black
-           panther: visible as a subtle tonal pattern, not high-contrast
-           spots) used as a decorative touch, never as the dominant motif. ===== */
+        /* ===== Leopard print backdrop (red/black photo) - a visible but
+           low-opacity full-page layer, plus a masked accent concentrated
+           behind the hero search that fades out toward the edges. ===== */
         .leopard-bg, .leopard-accent {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cdefs%3E%3Cpattern id='leo' width='220' height='220' patternUnits='userSpaceOnUse'%3E%3Cg fill='none' stroke='%236e1529' stroke-width='3' stroke-linecap='round' opacity='0.6'%3E%3Cg transform='rotate(12 41 50)'%3E%3Cpath d='M30,40 q10,-12 22,-4 q6,12 -4,20 q-12,6 -20,-6 q-4,-6 2,-10'/%3E%3Ccircle cx='38' cy='44' r='2.4' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(-22 132 38) scale(1.12)' transform-origin='132 38'%3E%3Cpath d='M120,30 q12,-10 24,0 q4,14 -10,18 q-14,2 -18,-10 q0,-6 4,-8'/%3E%3Ccircle cx='130' cy='34' r='2.6' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(38 71 128)'%3E%3Cpath d='M60,120 q12,-10 22,-2 q6,12 -6,20 q-12,4 -18,-8 q-2,-6 2,-10'/%3E%3Ccircle cx='68' cy='124' r='2.2' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(-14 171 118) scale(.92)' transform-origin='171 118'%3E%3Cpath d='M160,110 q10,-12 22,-2 q6,12 -6,18 q-14,4 -20,-8 q-2,-6 4,-8'/%3E%3Ccircle cx='170' cy='114' r='2.4' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(52 41 178)'%3E%3Cpath d='M30,170 q10,-10 20,0 q6,12 -6,18 q-12,4 -18,-8 q0,-6 4,-10'/%3E%3Ccircle cx='38' cy='174' r='2.2' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3Cg transform='rotate(-32 149 188) scale(1.08)' transform-origin='149 188'%3E%3Cpath d='M140,180 q12,-8 22,2 q4,12 -8,16 q-14,4 -18,-8 q-2,-6 4,-10'/%3E%3Ccircle cx='148' cy='184' r='2.6' fill='%236e1529' opacity='0.5' stroke='none'/%3E%3C/g%3E%3C/g%3E%3Cg fill='%236e1529' opacity='0.45'%3E%3Ccircle cx='95' cy='75' r='1.8'/%3E%3Ccircle cx='190' cy='60' r='1.6'/%3E%3Ccircle cx='10' cy='110' r='1.8'/%3E%3Ccircle cx='100' cy='200' r='1.6'/%3E%3Ccircle cx='5' cy='5' r='1.4'/%3E%3Ccircle cx='205' cy='160' r='1.5'/%3E%3C/g%3E%3C/pattern%3E%3C/defs%3E%3Crect width='220' height='220' fill='url(%23leo)'/%3E%3C/svg%3E");
+            background-image: url("/static/img/leopard-print.webp");
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
         }
         .leopard-bg {
             position: fixed; inset: 0; z-index: -1; pointer-events: none;
-            background-size: 220px 220px;
-            opacity: .16;
-            animation: leopardDrift 130s linear infinite;
+            opacity: .22;
         }
         .leopard-accent {
             position: absolute; inset: 0; z-index: -1; pointer-events: none;
-            background-size: 170px 170px;
             opacity: .4;
             -webkit-mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 50%, transparent 100%);
             mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 50%, transparent 100%);
-            animation: leopardDrift 150s linear infinite reverse;
-        }
-        @keyframes leopardDrift {
-            from { background-position: 0 0; }
-            to { background-position: 440px 220px; }
         }
         @keyframes brandGlowPulse {
             0%, 100% { opacity: .35; transform: scale(1); }
@@ -363,7 +358,7 @@
                         class="bg-[#0f0a0c] border border-white/10 hover:border-emerald-400/40 text-zinc-400 hover:text-emerald-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
                     <i class="fa-solid fa-file-pdf"></i> PDF
                 </button>
-                <button type="button" id="discord-send-btn" onclick="sendToDiscord()" title="Send profiles found to a Discord webhook"
+                <button type="button" id="discord-send-btn" onclick="openDiscordConfirm()" title="Send profiles found to a Discord webhook"
                         class="bg-[#0f0a0c] border border-white/10 hover:border-indigo-400/40 text-zinc-400 hover:text-indigo-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
                     <i id="discord-send-icon" class="fa-brands fa-discord"></i> <span id="discord-send-label">Discord</span>
                 </button>
@@ -390,6 +385,42 @@
     </div>
 
     <!-- ===== HISTORY DRAWER ===== -->
+    <!-- ===== DISCORD SEND CONFIRMATION ===== -->
+    <div id="discord-confirm-overlay" onclick="closeDiscordConfirm()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"></div>
+    <div id="discord-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="bg-[#170f12] border border-white/10 rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-white/10 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-brands fa-discord text-indigo-400 text-sm"></i>
+                    <span class="text-[15px] text-zinc-100 font-semibold">Send to Discord</span>
+                </div>
+                <button type="button" onclick="closeDiscordConfirm()" title="Close" class="w-9 h-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/5 transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <label class="flex items-center gap-3 px-5 py-3 border-b border-white/10 shrink-0 cursor-pointer hover:bg-white/5 transition-colors">
+                <input type="checkbox" id="discord-confirm-include-summary" checked
+                       class="w-4 h-4 rounded border-white/20 bg-[#0f0a0c] accent-rose-500 shrink-0">
+                <span class="text-[13.5px] text-zinc-200">Include identity summary</span>
+            </label>
+            <div class="px-5 py-2.5 border-b border-white/10 flex items-center justify-between shrink-0">
+                <p class="text-[12px] text-zinc-500">Choose which accounts to send</p>
+                <div class="flex gap-3">
+                    <button type="button" onclick="setAllDiscordAccounts(true)" class="text-[11px] text-rose-400 hover:text-rose-300 font-medium">All</button>
+                    <button type="button" onclick="setAllDiscordAccounts(false)" class="text-[11px] text-zinc-400 hover:text-zinc-200 font-medium">None</button>
+                </div>
+            </div>
+            <div id="discord-confirm-list" class="flex-1 overflow-y-auto p-3 space-y-0.5"></div>
+            <div class="p-4 border-t border-white/10 shrink-0">
+                <button type="button" id="discord-confirm-send-btn" onclick="confirmSendToDiscord()"
+                        class="w-full bg-indigo-500 hover:bg-indigo-400 active:scale-[.98] disabled:opacity-50 text-[#050304] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
+                    <i id="discord-confirm-send-icon" class="fa-brands fa-discord"></i>
+                    <span id="discord-confirm-send-label">Send</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div id="history-overlay" onclick="toggleHistoryDrawer()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"></div>
     <div id="history-drawer" class="fixed top-0 right-0 h-full w-full sm:w-[26rem] bg-[#170f12] border-l border-white/10 z-50 translate-x-full transition-transform duration-300 ease-out flex flex-col shadow-2xl">
         <div class="flex items-center justify-between px-6 py-5 border-b border-white/10 shrink-0">
@@ -2310,17 +2341,15 @@
         return parseInt((hex || '#c6334f').replace('#', ''), 16) || 0xc6334f;
     }
 
-    // One Discord embed per site card (name, profile link, avatar, bio, plus
-    // its other found fields), a leading summary embed (identity aggregate),
-    // and a trailing embed bundling the plain "found but no rich data" hits -
-    // mirrors exactly what the PDF/Markdown export shows, just reshaped into
-    // Discord's embed format instead of HTML.
-    function buildDiscordEmbeds(target, logs) {
+    // Builds the summary embed plus one reviewable "account" per found site
+    // (a rich card embed, or a bare chip) - kept apart from the final
+    // batch-building below so the confirm-before-send modal can let the
+    // user pick exactly which accounts go out before anything is sent.
+    function buildDiscordAccountList(target, logs) {
         const blocks = exportModuleBlocks(logs, target);
         const blockKeys = new Set(blocks.map(b => normalizeSiteKey(b.title)));
         const chips = parseServiceChips(logs).filter(c => !blockKeys.has(normalizeSiteKey(c.key)));
         const agg = collectAggregates(logs);
-        const embeds = [];
 
         const identityLines = [];
         if (agg.names.length) identityLines.push(`**Names:** ${agg.names.join(', ')}`);
@@ -2339,9 +2368,10 @@
             timestamp: new Date().toISOString(),
         };
         if (firstAvatar) summaryEmbed.thumbnail = { url: firstAvatar };
-        embeds.push(summaryEmbed);
 
-        blocks.forEach(block => {
+        const accounts = [];
+
+        blocks.forEach((block, i) => {
             const theme = moduleTheme(block.title);
             const urlEntry = block.entries.find(e => e.icon === '✓' && /^https?:\/\//i.test(e.value.trim()));
             const avatarEntry = block.entries.find(isAvatarEntry);
@@ -2369,21 +2399,44 @@
             }
             if (fields.length) embed.fields = fields;
             if (domain) embed.footer = { text: block.title, icon_url: getFavicon(domain) };
-            embeds.push(embed);
+
+            accounts.push({ id: `block:${i}`, label: block.title, embed });
         });
 
-        if (chips.length) {
-            embeds.push({
-                title: 'Other confirmed accounts',
-                color: discordColor('#8f8186'),
-                fields: chips.slice(0, 25).map(c => ({
-                    name: c.key.slice(0, 256),
-                    value: (c.isUrl ? (safeUrl(c.value) || c.value) : c.value).slice(0, 1024),
-                    inline: true,
-                })),
-            });
-        }
+        chips.forEach((chip, i) => {
+            accounts.push({ id: `chip:${i}`, label: chip.key, chip });
+        });
 
+        return { summaryEmbed, accounts };
+    }
+
+    function buildDiscordOtherAccountsEmbed(chips) {
+        return {
+            title: 'Other confirmed accounts',
+            color: discordColor('#8f8186'),
+            fields: chips.slice(0, 25).map(c => ({
+                name: c.key.slice(0, 256),
+                value: (c.isUrl ? (safeUrl(c.value) || c.value) : c.value).slice(0, 1024),
+                inline: true,
+            })),
+        };
+    }
+
+    // Turns the user's picks in the confirm modal into the final embed
+    // list - selected site cards go out as-is, selected chips are
+    // re-bundled into a single "Other confirmed accounts" embed (dropping
+    // any that got unchecked), and the summary is only included if its own
+    // checkbox is still on.
+    function assembleDiscordEmbeds(summaryEmbed, accounts, selectedIds, includeSummary) {
+        const embeds = [];
+        if (includeSummary) embeds.push(summaryEmbed);
+        const selectedChips = [];
+        accounts.forEach(a => {
+            if (!selectedIds.has(a.id)) return;
+            if (a.embed) embeds.push(a.embed);
+            else if (a.chip) selectedChips.push(a.chip);
+        });
+        if (selectedChips.length) embeds.push(buildDiscordOtherAccountsEmbed(selectedChips));
         return embeds;
     }
 
@@ -2418,19 +2471,72 @@
         });
     }
 
-    async function sendToDiscord() {
-        if (!lastScanLogs) return;
-        const btn = document.getElementById('discord-send-btn');
-        const icon = document.getElementById('discord-send-icon');
-        const label = document.getElementById('discord-send-label');
-        const resetAfter = () => setTimeout(() => {
-            btn.disabled = false;
-            icon.className = 'fa-brands fa-discord';
-            label.textContent = 'Discord';
-        }, 2500);
+    // Built fresh each time the confirm modal opens, read back from the
+    // checkboxes when the user actually confirms sending.
+    let discordConfirmState = null;
 
-        const embeds = buildDiscordEmbeds(lastScanTarget, lastScanLogs);
+    function discordAccountRowHtml(account) {
+        return `<label class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 cursor-pointer transition-colors">
+            <input type="checkbox" data-discord-account="${escapeHtml(account.id)}" checked
+                   class="w-4 h-4 rounded border-white/20 bg-[#0f0a0c] accent-rose-500 shrink-0">
+            <span class="text-[13.5px] text-zinc-200 truncate">${escapeHtml(account.label)}</span>
+        </label>`;
+    }
+
+    function openDiscordConfirm() {
+        if (!lastScanLogs) return;
+        const { summaryEmbed, accounts } = buildDiscordAccountList(lastScanTarget, lastScanLogs);
+        discordConfirmState = { summaryEmbed, accounts };
+
+        const list = document.getElementById('discord-confirm-list');
+        if (accounts.length === 0) {
+            list.innerHTML = `<p class="text-[13px] text-zinc-500 px-3 py-6 text-center">No confirmed accounts to send.</p>`;
+        } else {
+            list.innerHTML = accounts.map(discordAccountRowHtml).join('');
+        }
+
+        const btn = document.getElementById('discord-confirm-send-btn');
+        const icon = document.getElementById('discord-confirm-send-icon');
+        const label = document.getElementById('discord-confirm-send-label');
+        btn.disabled = false;
+        icon.className = 'fa-brands fa-discord';
+        label.textContent = 'Send';
+
+        document.getElementById('discord-confirm-overlay').classList.remove('hidden');
+        document.getElementById('discord-confirm-modal').classList.remove('hidden');
+    }
+
+    function closeDiscordConfirm() {
+        document.getElementById('discord-confirm-overlay').classList.add('hidden');
+        document.getElementById('discord-confirm-modal').classList.add('hidden');
+    }
+
+    function setAllDiscordAccounts(checked) {
+        document.querySelectorAll('#discord-confirm-list input[data-discord-account]').forEach(input => {
+            input.checked = checked;
+        });
+    }
+
+    async function confirmSendToDiscord() {
+        if (!discordConfirmState) return;
+        const { summaryEmbed, accounts } = discordConfirmState;
+
+        const selectedIds = new Set();
+        document.querySelectorAll('#discord-confirm-list input[data-discord-account]:checked').forEach(input => {
+            selectedIds.add(input.dataset.discordAccount);
+        });
+        const includeSummary = document.getElementById('discord-confirm-include-summary').checked;
+
+        const embeds = assembleDiscordEmbeds(summaryEmbed, accounts, selectedIds, includeSummary);
+        if (embeds.length === 0) {
+            alert('Select at least one account (or keep the summary) to send.');
+            return;
+        }
         const batches = chunkDiscordBatches(embeds, `**Hera OSINT scan - \`${lastScanTarget}\`**`);
+
+        const btn = document.getElementById('discord-confirm-send-btn');
+        const icon = document.getElementById('discord-confirm-send-icon');
+        const label = document.getElementById('discord-confirm-send-label');
 
         btn.disabled = true;
         icon.className = 'fa-solid fa-circle-notch fa-spin';
@@ -2447,12 +2553,13 @@
 
             icon.className = 'fa-solid fa-check';
             label.textContent = 'Sent!';
+            setTimeout(closeDiscordConfirm, 900);
         } catch (error) {
             icon.className = 'fa-solid fa-triangle-exclamation';
             label.textContent = 'Failed';
+            btn.disabled = false;
             alert(error.message || 'Failed to send to Discord.');
         }
-        resetAfter();
     }
 
     // Renders the visual results from the raw scan output collected SO FAR.
