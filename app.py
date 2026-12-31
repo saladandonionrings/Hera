@@ -286,6 +286,32 @@ def instagram_login_verify():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route('/facebook-cookies', methods=['POST'])
+def facebook_cookies_save():
+    """Save exported Facebook session cookies (Credentials drawer) to the
+    file modules/facebook_gql.py reads on every scan (FACEBOOK_COOKIES_FILE
+    in .env, defaults to facebook_cookies.json in the project root) -
+    pasted straight from a browser extension like Cookie-Editor, whose
+    export is a JSON array of cookie objects."""
+    payload = request.get_json(silent=True) or {}
+    raw = (payload.get('cookies_json') or '').strip()
+    if not raw:
+        return jsonify({"error": "No cookies JSON given."}), 400
+
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        return jsonify({"error": "That's not valid JSON - paste the exact export from Cookie-Editor."}), 400
+    if not isinstance(parsed, list) or not parsed:
+        return jsonify({"error": "Expected a JSON array of cookie objects (Cookie-Editor's export format)."}), 400
+
+    from dotenv import load_dotenv
+    load_dotenv(override=True)
+    cookies_path = os.getenv("FACEBOOK_COOKIES_FILE", "facebook_cookies.json")
+    with open(cookies_path, 'w') as f:
+        json.dump(parsed, f)
+    return jsonify({"success": True})
+
 @app.route('/detect-type')
 def detect_type():
     """Best-effort target-type detection, used by the UI to pre-select the
