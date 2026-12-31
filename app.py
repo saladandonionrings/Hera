@@ -7,7 +7,9 @@ import re
 import subprocess
 import threading
 import queue
+import time
 import uuid
+import requests
 from flask import Flask, render_template, request, jsonify, Response
 
 from main import EpeiosPro
@@ -59,6 +61,22 @@ def _persist_instagram_credentials(username, password):
         open(dotenv_path, "a").close()
     set_key(dotenv_path, "INSTAGRAM_USERNAME", username)
     set_key(dotenv_path, "INSTAGRAM_PASSWORD", password)
+
+DISCORD_WEBHOOK_PREFIXES = (
+    "https://discord.com/api/webhooks/",
+    "https://discordapp.com/api/webhooks/",
+    "https://ptb.discord.com/api/webhooks/",
+    "https://canary.discord.com/api/webhooks/",
+)
+
+def _persist_discord_webhook(url):
+    """Writes DISCORD_WEBHOOK_URL to .env so it survives a server restart,
+    same pattern as the Telegram/Instagram credentials above."""
+    from dotenv import set_key
+    dotenv_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.exists(dotenv_path):
+        open(dotenv_path, "a").close()
+    set_key(dotenv_path, "DISCORD_WEBHOOK_URL", url)
 
 @app.route('/')
 def index():
@@ -411,6 +429,75 @@ def history_delete(scan_id):
     if not history.delete_scan(scan_id):
         return jsonify({"error": "Not found."}), 404
     return jsonify({"success": True})
+
+@app.route('/discord-webhook', methods=['POST'])
+def discord_webhook_save():
+    """Save the user's own Discord webhook URL (Credentials drawer) -
+    persisted to .env so the "Send to Discord" button can use it."""
+    payload = request.get_json(silent=True) or {}
+    url = (payload.get('webhook_url') or '').strip()
+    if not url:
+        return jsonify({"error": "No webhook URL given."}), 400
+    if not url.startswith(DISCORD_WEBHOOK_PREFIXES):
+        return jsonify({"error": "That doesn't look like a Discord webhook URL."}), 400
+    _persist_discord_webhook(url)
+    return jsonify({"success": True})
+
+@app.route('/discord/send', methods=['POST'])
+def discord_send():
+    """Relays pre-built Discord message batches (content + embeds, already
+    chunked client-side to fit Discord's 10-embeds/message limit) to the
+    user's saved webhook. The frontend does all the formatting - this just
+    holds the secret webhook URL server-side and paces the requests so a
+    scan with many hits doesn't trip Discord's rate limit."""
+    from dotenv import load_dotenv
+    load_dotenv(override=True)
+    webhook_url = os.getenv("DISCORD_WEBHOOK_URL")
+    if not webhook_url:
+        return jsonify({"error": "No Discord webhook configured - add one in the Credentials drawer."}), 400
+    if not webhook_url.startswith(DISCORD_WEBHOOK_PREFIXES):
+        return jsonify({"error": "Saved webhook URL looks invalid - re-save it in the Credentials drawer."}), 400
+
+    payload = request.get_json(silent=True) or {}
+    batches = payload.get('batches')
+    if not isinstance(batches, list) or not batches:
+        return jsonify({"error": "No content to send."}), 400
+    if len(batches) > 20:
+        return jsonify({"error": "Too many messages at once."}), 400
+
+    sent = 0
+    for batch in batches:
+        if not isinstance(batch, dict):
+            continue
+        body = {}
+        if batch.get('content'):
+            body['content'] = str(batch['content'])[:2000]
+        embeds = batch.get('embeds')
+        if isinstance(embeds, list) and embeds:
+            body['embeds'] = embeds[:10]
+        if not body:
+            continue
+
+        try:
+            res = requests.post(webhook_url, json=body, timeout=15)
+            if res.status_code == 429:
+                retry_after = 1
+                try:
+                    retry_after = float((res.json() or {}).get('retry_after', 1))
+                except Exception:
+                    pass
+                time.sleep(min(retry_after, 5))
+                res = requests.post(webhook_url, json=body, timeout=15)
+        except Exception as e:
+            return jsonify({"error": f"Request to Discord failed: {str(e)[:120]}", "sent": sent}), 502
+
+        if res.status_code not in (200, 204):
+            return jsonify({"error": f"Discord returned HTTP {res.status_code}: {res.text[:200]}", "sent": sent}), 502
+
+        sent += 1
+        time.sleep(0.4)
+
+    return jsonify({"success": True, "sent": sent})
 
 if __name__ == '__main__':
     debug_mode = os.getenv("FLASK_DEBUG", "0") == "1"
