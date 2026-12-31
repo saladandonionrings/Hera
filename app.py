@@ -267,6 +267,15 @@ def instagram_login_start():
     try:
         return _instagram_login_attempt(cl, username, password)
     except Exception as e:
+        # instagrapi >=3.2.3 raises this specific ClientError when
+        # Instagram doesn't hand back a password-encryption key for the
+        # request - not a stale-session problem (a retry below won't help),
+        # but Instagram itself rate-limiting or blocking this login flow.
+        # An older, unpatched instagrapi crashes with a bare, unhelpful
+        # TypeError instead of this - see requirements.txt's instagrapi
+        # version pin.
+        if "password encryption key" in str(e):
+            return jsonify({"error": "Instagram didn't return a password-encryption key for this attempt - it's likely rate-limiting or blocking this login flow right now. Wait a few minutes and retry; if it keeps happening, make sure instagrapi is up to date (pip install --upgrade instagrapi)."}), 502
         # Printed to the server's own console (not sent to the browser) -
         # instagrapi's internal login flow can raise all sorts of generic
         # exceptions that give no useful context as a bare message alone
