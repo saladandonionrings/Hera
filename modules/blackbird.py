@@ -732,11 +732,12 @@ class BlackbirdScanner:
             ("Behance", f"https://www.behance.net/{self.username}", "status", 200),
             ("VSCO", f"https://vsco.co/{self.username}/gallery", "status", 200),
             ("Flickr", f"https://www.flickr.com/people/{self.username}/", "status", 200),
-            # A missing Tumblr blog returns a genuine 404 at this URL -
-            # following redirects (the default) can land on a 200 fallback
-            # page regardless of whether the account exists, so this check
-            # looks at the raw status before any redirect is followed.
-            ("Tumblr", f"https://www.tumblr.com/{self.username}", "tumblr_check", None),
+            # The blog's own classic subdomain, not www.tumblr.com/<user> -
+            # a missing blog serves Tumblr's own 404 error page here
+            # (title "Not found.", data-status-code="404"), while a real
+            # blog serves its actual theme/posts with og:title/og:image
+            # meta tags extract_profile_meta can pull a name/avatar from.
+            ("Tumblr", f"https://{self.username}.tumblr.com", "tumblr_check", None),
 
             # --- dating, adults ---
             ("Tinder", f"https://tinder.com/@{self.username}", "text_not_present", "The person you're looking for may have changed their ID but there are plenty more people to see on Tinder."),
@@ -1001,18 +1002,16 @@ class BlackbirdScanner:
                 if check_type == "tumblr_check":
                     is_found = False
                     try:
-                        tumblr_res = session.get(url, headers=self.headers, timeout=10, allow_redirects=False)
-                        # A missing blog can come back as a real 404, or as a
-                        # soft-404 (non-404 status) whose error page embeds
-                        # "isServerError":true in __INITIAL_STATE__. The
-                        # visible "There's nothing here" text is HTML-entity
-                        # encoded in the actual response (There&#x27;s), so a
-                        # literal apostrophe never matches - kept here only
-                        # as a secondary fallback with the correct encoding.
+                        tumblr_res = session.get(url, headers=self.headers, timeout=10, allow_redirects=True)
+                        # A missing blog serves Tumblr's own classic error
+                        # page (confirmed against a real nonexistent blog) -
+                        # title "Not found." and a data-status-code="404"
+                        # attribute right on <body>, whether or not the raw
+                        # HTTP status itself is 404.
                         is_found = (
                             tumblr_res.status_code != 404
-                            and '"isServerError":true' not in tumblr_res.text
-                            and "There&#x27;s nothing here" not in tumblr_res.text
+                            and 'data-status-code="404"' not in tumblr_res.text
+                            and "<title>Not found.</title>" not in tumblr_res.text
                         )
                     except Exception:
                         pass
