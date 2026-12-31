@@ -363,6 +363,10 @@
                         class="bg-[#0f0a0c] border border-white/10 hover:border-emerald-400/40 text-zinc-400 hover:text-emerald-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
                     <i class="fa-solid fa-file-pdf"></i> PDF
                 </button>
+                <button type="button" id="discord-send-btn" onclick="sendToDiscord()" title="Send profiles found to a Discord webhook"
+                        class="bg-[#0f0a0c] border border-white/10 hover:border-indigo-400/40 text-zinc-400 hover:text-indigo-400 text-[13px] font-medium rounded-lg px-4 py-2.5 flex items-center gap-2 transition-all">
+                    <i id="discord-send-icon" class="fa-brands fa-discord"></i> <span id="discord-send-label">Discord</span>
+                </button>
             </div>
 
             <!-- Results, grouped into sections: the aggregate summary cards
@@ -515,6 +519,23 @@
                 <p class="text-[12px] text-zinc-400 leading-relaxed">
                     This creates an instagrapi session on the server, saved as <code class="mono bg-white/5 px-1 py-0.5 rounded">instagram_session.json</code> and reused for every scan afterwards. Only needs to be done once.
                 </p>
+            </section>
+
+            <div class="border-t border-white/10"></div>
+
+            <section class="space-y-5">
+                <h3 class="text-[13px] font-semibold text-zinc-300 uppercase tracking-wide">Discord Webhook</h3>
+                <p class="text-[14px] text-zinc-400 leading-relaxed">
+                    Powers the "Discord" button on scan results — sends every profile found (name, link, avatar, bio) as a Discord embed. Create one from a server: Channel Settings → Integrations → Webhooks → New Webhook, then paste its URL below.
+                </p>
+                <input id="discord-webhook-url" type="text" placeholder="https://discord.com/api/webhooks/..."
+                       class="w-full bg-[#170f12] border border-white/10 rounded-xl p-3 text-[13px] mono text-zinc-100 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/10 transition-all">
+                <button type="button" id="discord-webhook-save-btn" onclick="submitDiscordWebhook()"
+                        class="w-full bg-rose-500 hover:bg-rose-400 active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed text-[#050304] font-semibold rounded-lg py-3 text-[14px] transition-all flex items-center justify-center gap-2">
+                    <i id="discord-webhook-save-icon" class="fa-solid fa-floppy-disk"></i>
+                    <span id="discord-webhook-save-label">Save</span>
+                </button>
+                <div id="discord-webhook-result" class="hidden text-[12px] mono whitespace-pre-wrap break-words rounded-xl p-3.5 border"></div>
             </section>
         </div>
     </div>
@@ -972,6 +993,48 @@
             btn.disabled = false;
             icon.className = 'fa-solid fa-check';
             label.textContent = 'Verify';
+        }
+    }
+
+    async function submitDiscordWebhook() {
+        const input = document.getElementById('discord-webhook-url');
+        const url = input.value.trim();
+        const btn = document.getElementById('discord-webhook-save-btn');
+        const icon = document.getElementById('discord-webhook-save-icon');
+        const label = document.getElementById('discord-webhook-save-label');
+        const resultEl = document.getElementById('discord-webhook-result');
+
+        if (!url) {
+            input.classList.add('shake', 'ring-2', 'ring-red-500');
+            setTimeout(() => input.classList.remove('shake'), 400);
+            input.focus();
+            return;
+        }
+        input.classList.remove('ring-2', 'ring-red-500');
+
+        btn.disabled = true;
+        icon.className = 'fa-solid fa-circle-notch fa-spin';
+        label.textContent = 'Saving…';
+        resultEl.className = 'hidden';
+
+        try {
+            const response = await fetch('/discord-webhook', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({webhook_url: url})
+            });
+            const data = await response.json();
+            if (!response.ok || data.error) throw new Error(data.error || `Server error (${response.status})`);
+
+            resultEl.className = 'text-[12px] mono whitespace-pre-wrap break-words rounded-xl p-3.5 border bg-emerald-500/10 border-emerald-500/30 text-emerald-400';
+            resultEl.textContent = 'Webhook saved.';
+        } catch (error) {
+            resultEl.className = 'text-[12px] mono whitespace-pre-wrap break-words rounded-xl p-3.5 border bg-red-500/10 border-red-500/30 text-red-400';
+            resultEl.textContent = error.message;
+        } finally {
+            btn.disabled = false;
+            icon.className = 'fa-solid fa-floppy-disk';
+            label.textContent = 'Save';
         }
     }
 
@@ -2175,6 +2238,155 @@
         win.document.write(html);
         win.document.close();
         win.onload = () => win.print();
+    }
+
+    function discordColor(hex) {
+        return parseInt((hex || '#c6334f').replace('#', ''), 16) || 0xc6334f;
+    }
+
+    // One Discord embed per site card (name, profile link, avatar, bio, plus
+    // its other found fields), a leading summary embed (identity aggregate),
+    // and a trailing embed bundling the plain "found but no rich data" hits -
+    // mirrors exactly what the PDF/Markdown export shows, just reshaped into
+    // Discord's embed format instead of HTML.
+    function buildDiscordEmbeds(target, logs) {
+        const blocks = exportModuleBlocks(logs, target);
+        const blockKeys = new Set(blocks.map(b => normalizeSiteKey(b.title)));
+        const chips = parseServiceChips(logs).filter(c => !blockKeys.has(normalizeSiteKey(c.key)));
+        const agg = collectAggregates(logs);
+        const embeds = [];
+
+        const identityLines = [];
+        if (agg.names.length) identityLines.push(`**Names:** ${agg.names.join(', ')}`);
+        if (agg.usernames.length) identityLines.push(`**Usernames:** ${agg.usernames.join(', ')}`);
+        if (agg.locations.length) identityLines.push(`**Locations:** ${agg.locations.join(', ')}`);
+        if (agg.emails.length) identityLines.push(`**Emails:** ${agg.emails.join(', ')}`);
+        if (agg.phones.length) identityLines.push(`**Phones:** ${agg.phones.join(', ')}`);
+
+        const firstAvatar = agg.avatars.size ? [...agg.avatars.keys()][0] : '';
+
+        const summaryEmbed = {
+            title: `Hera OSINT - ${target}`.slice(0, 256),
+            description: (identityLines.join('\n') || `${blocks.length + chips.length} account(s) found.`).slice(0, 4096),
+            color: discordColor('#c6334f'),
+            footer: { text: 'Hera OSINT' },
+            timestamp: new Date().toISOString(),
+        };
+        if (firstAvatar) summaryEmbed.thumbnail = { url: firstAvatar };
+        embeds.push(summaryEmbed);
+
+        blocks.forEach(block => {
+            const theme = moduleTheme(block.title);
+            const urlEntry = block.entries.find(e => e.icon === '✓' && /^https?:\/\//i.test(e.value.trim()));
+            const avatarEntry = block.entries.find(isAvatarEntry);
+            const nameEntry = block.entries.find(e => /(?:^|\s)name$/i.test(e.key.trim()) && e.value.trim());
+            const bioEntry = block.entries.find(e => /^bio$/i.test(e.key.trim()) && e.value.trim());
+            const domain = siteDomain(block.title, urlEntry);
+
+            const fields = [];
+            if (nameEntry) fields.push({ name: 'Name', value: nameEntry.value.trim().slice(0, 1024), inline: true });
+            block.entries.forEach(e => {
+                if (e === urlEntry || e === avatarEntry || e === nameEntry || e === bioEntry) return;
+                if (!e.value.trim() || fields.length >= 10) return;
+                fields.push({ name: (e.key.trim() || '-').slice(0, 256), value: e.value.trim().slice(0, 1024), inline: true });
+            });
+
+            const embed = { title: block.title.slice(0, 256), color: discordColor(theme.accent) };
+            if (urlEntry) {
+                const href = safeUrl(urlEntry.value.trim());
+                if (href) embed.url = href;
+            }
+            if (bioEntry) embed.description = bioEntry.value.trim().slice(0, 4096);
+            if (avatarEntry) {
+                const src = safeUrl(avatarEntry.value.trim());
+                if (src) embed.thumbnail = { url: src };
+            }
+            if (fields.length) embed.fields = fields;
+            if (domain) embed.footer = { text: block.title, icon_url: getFavicon(domain) };
+            embeds.push(embed);
+        });
+
+        if (chips.length) {
+            embeds.push({
+                title: 'Other confirmed accounts',
+                color: discordColor('#8f8186'),
+                fields: chips.slice(0, 25).map(c => ({
+                    name: c.key.slice(0, 256),
+                    value: (c.isUrl ? (safeUrl(c.value) || c.value) : c.value).slice(0, 1024),
+                    inline: true,
+                })),
+            });
+        }
+
+        return embeds;
+    }
+
+    function discordEmbedChars(embed) {
+        let n = (embed.title || '').length + (embed.description || '').length + ((embed.footer && embed.footer.text) || '').length;
+        (embed.fields || []).forEach(f => { n += f.name.length + f.value.length; });
+        return n;
+    }
+
+    // Discord caps a single message at 10 embeds and ~6000 total characters
+    // across them - a scan with many hits needs several messages, sent in
+    // order (the summary embed always leads the first one).
+    function chunkDiscordBatches(embeds, header) {
+        const batches = [];
+        let current = [];
+        let currentChars = 0;
+        embeds.forEach(embed => {
+            const chars = discordEmbedChars(embed);
+            if (current.length && (current.length >= 10 || currentChars + chars > 5500)) {
+                batches.push(current);
+                current = [];
+                currentChars = 0;
+            }
+            current.push(embed);
+            currentChars += chars;
+        });
+        if (current.length) batches.push(current);
+        return batches.map((batchEmbeds, i) => {
+            const batch = { embeds: batchEmbeds };
+            if (i === 0 && header) batch.content = header;
+            return batch;
+        });
+    }
+
+    async function sendToDiscord() {
+        if (!lastScanLogs) return;
+        const btn = document.getElementById('discord-send-btn');
+        const icon = document.getElementById('discord-send-icon');
+        const label = document.getElementById('discord-send-label');
+        const resetAfter = () => setTimeout(() => {
+            btn.disabled = false;
+            icon.className = 'fa-brands fa-discord';
+            label.textContent = 'Discord';
+        }, 2500);
+
+        const embeds = buildDiscordEmbeds(lastScanTarget, lastScanLogs);
+        const batches = chunkDiscordBatches(embeds, `**Hera OSINT scan - \`${lastScanTarget}\`**`);
+
+        btn.disabled = true;
+        icon.className = 'fa-solid fa-circle-notch fa-spin';
+        label.textContent = 'Sending…';
+
+        try {
+            const response = await fetch('/discord/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ batches }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) throw new Error(data.error || `Server error (${response.status})`);
+
+            icon.className = 'fa-solid fa-check';
+            label.textContent = 'Sent!';
+        } catch (error) {
+            icon.className = 'fa-solid fa-triangle-exclamation';
+            label.textContent = 'Failed';
+            alert(error.message || 'Failed to send to Discord.');
+        }
+        resetAfter();
     }
 
     // Renders the visual results from the raw scan output collected SO FAR.
