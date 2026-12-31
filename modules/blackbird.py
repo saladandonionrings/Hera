@@ -1003,16 +1003,35 @@ class BlackbirdScanner:
                     is_found = False
                     try:
                         tumblr_res = session.get(url, headers=self.headers, timeout=10, allow_redirects=True)
-                        # A missing blog serves Tumblr's own classic error
-                        # page (confirmed against a real nonexistent blog) -
-                        # title "Not found." and a data-status-code="404"
-                        # attribute right on <body>, whether or not the raw
-                        # HTTP status itself is 404.
-                        is_found = (
-                            tumblr_res.status_code != 404
-                            and 'data-status-code="404"' not in tumblr_res.text
-                            and "<title>Not found.</title>" not in tumblr_res.text
+                        text = tumblr_res.text
+                        # Tumblr can gate this subdomain behind a Cloudflare
+                        # interstitial (JS/captcha challenge) instead of
+                        # serving the real page or its own 404 - that page
+                        # matches neither found nor not-found marker below,
+                        # which silently defaulted to "found" for every
+                        # username once it started appearing. Bail out
+                        # without reporting anything rather than risk a
+                        # false positive.
+                        is_challenge = (
+                            tumblr_res.status_code in (403, 503)
+                            or "Just a moment" in text
+                            or "cf-chl" in text
+                            or "Attention Required" in text
                         )
+                        if is_challenge:
+                            console.warning("Tumblr", "blocked by a Cloudflare challenge - skipped")
+                        else:
+                            # A missing blog serves Tumblr's own classic
+                            # error page (confirmed against a real
+                            # nonexistent blog) - title "Not found." and a
+                            # data-status-code="404" attribute right on
+                            # <body>, whether or not the raw HTTP status
+                            # itself is 404.
+                            is_found = (
+                                tumblr_res.status_code != 404
+                                and 'data-status-code="404"' not in text
+                                and "<title>Not found.</title>" not in text
+                            )
                     except Exception:
                         pass
                     if is_found:
